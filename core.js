@@ -39,18 +39,23 @@ function delContainer(type) {
   else state.curFolder = next;
   saveAndRender();
 }
-
 async function doSearch(e) {
   e.preventDefault();
-  const query = document.getElementById('q').value.trim();
+  const raw = document.getElementById('q').value.trim();
+  const query = typeof buildFilteredQuery === 'function' ? buildFilteredQuery(raw) : raw;
   const st = document.getElementById('status'), btn = document.getElementById('sbtn');
-  if (!query) return;
+  if (!query) { st.textContent = 'Enter a card name or select a filter.'; return; }
   st.textContent = ''; btn.textContent = '...';
   try {
     const res = await fetch(API_BASE + '/cards/search?q=' + encodeURIComponent(query));
     const data = await res.json();
     if (!res.ok) { st.textContent = data.details || 'No cards found.'; found = new Array(); }
-    else found = (data.data || new Array()).slice(0, 12);
+    else {
+      const rawList = data.data || new Array();
+      const filtered = typeof applyOwnershipFilter === 'function' ? applyOwnershipFilter(rawList) : rawList;
+      found = filtered.slice(0, 18);
+      if (!found.length) st.textContent = 'No cards matched your ownership filter.';
+    }
   } catch (err) { st.textContent = 'Connection error: ' + err.message; found = new Array(); }
   btn.textContent = 'Search';
   renderSearch();
@@ -60,9 +65,12 @@ function renderSearch() {
   document.getElementById('results').innerHTML = found.map((c, idx) => {
     const img = (c.image_uris && c.image_uris.small) || (c.card_faces && c.card_faces.at(0).image_uris.small) || '';
     const price = (c.prices && c.prices.usd) || '0.00';
-    return `<div class="card"><img src="${img}"/><div class="name">${c.name}</div><div class="price">$${price}</div><div class="btns"><button style="background:#10b981" onclick="addCard('decks',${idx})">+Deck</button><button onclick="addCard('folders',${idx})">+Folder</button></div></div>`;
+    const ownedQty = typeof getOwnedCount === 'function' ? getOwnedCount(c.name) : 0;
+    const badge = ownedQty > 0 ? `<div class="own-tag">OWNED (${ownedQty})</div>` : '';
+    return `<div class="card">${badge}<img src="${img}"/><div class="name">${c.name}</div><div class="price">$${price}</div><div class="btns"><button style="background:#10b981" onclick="addCard('decks',${idx})">+Deck</button><button onclick="addCard('folders',${idx})">+Folder</button></div></div>`;
   }).join('');
 }
+
 
 function pushCardToDeck(cardObj) {
   const dList = state.decks[state.curDeck];
