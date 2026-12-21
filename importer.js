@@ -33,6 +33,7 @@ function splitCsvRow(line, sep) {
 function handleCsvFile(inputEl, target) {
   const file = inputEl.files && inputEl.files.at(0);
   if (!file) return;
+  const fallbackName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
   setImpStatus(target, 'Reading ' + file.name + '...');
   const reader = new FileReader();
   reader.onload = function(e) {
@@ -40,14 +41,14 @@ function handleCsvFile(inputEl, target) {
     const boxId = target === 'decks' ? 'deckImpTxt' : 'colImpTxt';
     const box = document.getElementById(boxId);
     if (box) box.value = text;
-    processImportString(text, target);
+    processImportString(text, target, fallbackName);
   };
   reader.onerror = function() {
     setImpStatus(target, 'Could not read file.');
   };
   reader.readAsText(file);
 }
-function parseImportData(rawText, defaultTarget) {
+function parseImportData(rawText, defaultTarget, fallbackBucket) {
   const clean = rawText.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   const lines = clean.split('\n').map(l => l.trim()).filter(Boolean);
   const items = new Array();
@@ -64,12 +65,18 @@ function parseImportData(rawText, defaultTarget) {
   const cmdIdx = cols.findIndex(c => c === 'commander' || c === 'iscommander');
 
   if (nameIdx !== -1 || idIdx !== -1) {
+    let customBucket = '';
+    if (bNameIdx === -1) {
+      const suggestion = fallbackBucket || (defaultTarget === 'decks' ? state.curDeck : state.curFolder);
+      const ans = prompt('CSV has no Binder Name column. Folder/Deck name to sort into:', suggestion);
+      if (ans !== null && ans.trim()) customBucket = ans.trim();
+    }
     for (let i = 1; i < lines.length; i++) {
       const row = splitCsvRow(lines.at(i), sep);
       const name = nameIdx !== -1 ? (row.at(nameIdx) || '') : '';
       const scryId = idIdx !== -1 ? (row.at(idIdx) || '') : '';
       const qty = qtyIdx !== -1 ? (parseInt(row.at(qtyIdx), 10) || 1) : 1;
-      const bName = bNameIdx !== -1 ? (row.at(bNameIdx) || '').trim() : '';
+      const bName = bNameIdx !== -1 ? (row.at(bNameIdx) || '').trim() : customBucket;
       const bType = bTypeIdx !== -1 ? (row.at(bTypeIdx) || '').toLowerCase().trim() : '';
       const isCmd = cmdIdx !== -1 && /^(true|1|yes)$/i.test(row.at(cmdIdx) || '');
       if (!name && !scryId) continue;
@@ -97,11 +104,11 @@ async function runBulkImport(target) {
     setImpStatus(target, 'Paste text or choose a CSV file first.');
     return;
   }
-  await processImportString(el.value, target);
+  await processImportString(el.value, target, '');
 }
 
-async function processImportString(rawText, target) {
-  const items = parseImportData(rawText, target);
+async function processImportString(rawText, target, fallbackBucket) {
+  const items = parseImportData(rawText, target, fallbackBucket);
   if (!items.length) { setImpStatus(target, 'No valid cards found.'); return; }
   let added = 0;
   const deckSet = new Set();
