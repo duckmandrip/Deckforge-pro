@@ -50,7 +50,6 @@ function buildFilteredQuery(rawText) {
   if (val('fSort')) p.push(val('fSort'));
   return p.join(' ').trim();
 }
-function normCardName(name) { return (name || '').toLowerCase().split(' // ').at(0).trim(); }
 function getOwnedCount(name) {
   const t = normCardName(name); let n = 0;
   Object.values(state.folders || {}).forEach(function(l) { l.forEach(function(c) { if (normCardName(c.name) === t) n += c.count; }); });
@@ -60,7 +59,40 @@ function getOwnedCount(name) {
   });
   return n;
 }
+function getSharedCount(name) {
+  const t = normCardName(name); let n = 0;
+  Object.values(state.sharedPools || {}).forEach(function(l) { l.forEach(function(c) { if (normCardName(c.name) === t) n += c.count; }); });
+  return n;
+}
 function applyOwnershipFilter(cards) {
   const m = (document.getElementById('fOwned') || {}).value || '';
-  return !m ? cards : cards.filter(function(c) { return m === 'owned' ? Boolean(getOwnedCount(c.name)) : !getOwnedCount(c.name); });
+  if (!m) return cards;
+  return cards.filter(function(c) {
+    const own = getOwnedCount(c.name), shr = getSharedCount(c.name);
+    if (m === 'owned') return Boolean(own);
+    if (m === 'shared') return Boolean(shr);
+    return !own && !shr;
+  });
+}
+async function doSearch(e) {
+  if (e) e.preventDefault();
+  const qEl = document.getElementById('q'), st = document.getElementById('status'), resEl = document.getElementById('results');
+  const query = buildFilteredQuery(qEl ? qEl.value.trim() : '');
+  if (!query) { st.textContent = 'Enter a card name or pick a filter.'; return; }
+  st.textContent = 'Searching Scryfall...'; resEl.innerHTML = '';
+  try {
+    const j = await (await fetch(API_BASE + '/cards/search?q=' + encodeURIComponent(query))).json();
+    if (!j.data) { st.textContent = j.details || 'No cards found.'; return; }
+    lastResults = applyOwnershipFilter(j.data.map(extractCardData));
+    st.textContent = 'Showing ' + lastResults.length + ' cards'; renderSearch();
+  } catch (err) { st.textContent = 'Search error: ' + err.message; }
+}
+function renderSearch() {
+  const resEl = document.getElementById('results'); if (!resEl) return;
+  resEl.innerHTML = lastResults.map(function(c, idx) {
+    const own = getOwnedCount(c.name), shr = getSharedCount(c.name);
+    const oTag = own ? '<span class="own-tag">Own: ' + own + '</span>' : '';
+    const sTag = shr ? '<span class="shr-tag">Shr: ' + shr + '</span>' : '';
+    return '<div class="card">' + oTag + sTag + '<img src="' + c.img + '" loading="lazy" /><div class="name">' + c.name + '</div><div class="price">$' + c.price.toFixed(2) + '</div><div class="btns"><button onclick="addCard(\'decks\',' + idx + ')">+Deck</button><button style="background:#10b981;" onclick="addCard(\'folders\',' + idx + ')">+Col</button></div></div>';
+  }).join('');
 }
