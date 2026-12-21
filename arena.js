@@ -1,13 +1,20 @@
 let arena = {
   active: false, turn: 1, seat: 0, phase: 'Main 1', curtain: false,
-  xpAwarded: false, winReason: 'life', inspectMode: false, opts: {},
-  players: new Array(), log: new Array(), targetSeat: 1,
-  pendingStack: null, scryCards: new Array(), holdPriority: false,
-  aiPaused: false, viewSeat: -1
+  xpAwarded: false, winReason: 'life', opts: {}, players: new Array(),
+  log: new Array(), targetSeat: 1, pendingStack: null, scryCards: new Array(),
+  holdPriority: false, aiPaused: false, viewSeat: -1, combat: null, selAtkUid: ''
 };
+function getFmtRules() {
+  const f = (arena.opts && arena.opts.fmt) || 'cmd';
+  return {
+    fmt: f, hasCmd: f !== 'ffa', cmdLethal21: f === 'cmd',
+    poisonMax: f === 'thg' ? 15 : 10, deckSize: (f === 'brawl' || f === 'ffa') ? 60 : 100,
+    freeFirstMull: f !== 'ffa', isTeam: f === 'thg'
+  };
+}
+function isTeammate(a, b) { return getFmtRules().isTeam && a !== b && (a ^ b) === 1; }
 function makeArenaCard(raw, isCmd) {
-  const t = raw.type || raw.type_line || '', o = raw.oracle || raw.oracle_text || '';
-  const isPw = /planeswalker/i.test(t);
+  const t = raw.type || raw.type_line || '', o = raw.oracle || raw.oracle_text || '', isPw = /planeswalker/i.test(t);
   return {
     uid: uidGen(), id: raw.id || '', name: raw.name || 'Card', img: raw.img || '', art: raw.art || '',
     type: t, oracle: o, mv: Math.floor(raw.cmc || raw.mv || 0), colors: raw.colors || new Array(),
@@ -20,13 +27,17 @@ function makeArenaCard(raw, isCmd) {
   };
 }
 function arenaLog(msg) {
-  arena.log.unshift('T' + arena.turn + ': ' + msg);
+  arena.log.unshift('T' + arena.turn + ' [' + arena.phase + ']: ' + msg);
   if (arena.log.length === 55) arena.log.pop();
 }
 function drawArenaCards(pIdx, n) {
   const p = arena.players.at(pIdx); if (!p || p.dead) return;
   for (let i = 0; i !== n; i++) {
-    if (!p.lib.length) { p.dead = true; arenaLog('💀 ' + p.name + ' decked out!'); return; }
+    if (!p.lib.length) {
+      p.dead = true; arenaLog('💀 ' + p.name + ' decked out!');
+      if (getFmtRules().isTeam) arena.players.at(pIdx ^ 1).dead = true;
+      return;
+    }
     p.hand.push(p.lib.pop());
   }
   if (typeof playArenaFx === 'function') playArenaFx('draw');
@@ -51,17 +62,15 @@ function tapManaForCost(pIdx, cost) {
   });
 }
 function activateBattlefieldCard(pIdx, bfIdx) {
-  const p = arena.players.at(pIdx), c = p && p.bf.at(bfIdx);
-  if (!c) return 'Invalid card.';
+  const p = arena.players.at(pIdx), c = p && p.bf.at(bfIdx); if (!c) return 'Invalid card.';
   if (c.isPw) {
     if (c.pwUsed) return c.name + ' already used loyalty this turn.';
     c.pwUsed = true; c.loyalty++; drawArenaCards(pIdx, 1);
     arenaLog('✨ ' + c.name + ' (+1 Loyalty) draws 1.'); return '';
   }
   const abMatch = c.oracle.match(/^([^\n:]+):\s*([^\n]+)/m);
-  if (!abMatch) return 'No activated ability (switch Tap Mode to Counters to mark counters).';
-  const costStr = abMatch.at(1).toLowerCase(), effStr = abMatch.at(2).toLowerCase();
-  const needsTap = costStr.includes('{t}');
+  if (!abMatch) return 'No activated ability (switch 2-Tap Mode to Counters to mark counters).';
+  const costStr = abMatch.at(1).toLowerCase(), effStr = abMatch.at(2).toLowerCase(), needsTap = costStr.includes('{t}');
   if (needsTap && c.tapped) return c.name + ' is already tapped.';
   if (needsTap && c.isCreature && c.sick) return c.name + ' has summoning sickness.';
   const manaMatch = costStr.match(/\{(\d+)\}/), manaCost = manaMatch ? parseInt(manaMatch.at(1), 10) : 0;
@@ -75,22 +84,23 @@ function activateBattlefieldCard(pIdx, bfIdx) {
   else if (/create a 1\/1/.test(effStr)) createArenaToken(pIdx, 'Soldier', 1, 1, '');
   else if (/gain \d+ life/.test(effStr)) p.life += 2;
   else if (/deals 1 damage/.test(effStr)) {
-    const t = arena.targetSeat !== pIdx ? arena.targetSeat : arena.players.findIndex(function(x, i) { return i !== pIdx && !x.dead; });
+    const t = arena.targetSeat !== pIdx && !isTeammate(pIdx, arena.targetSeat) ? arena.targetSeat : arena.players.findIndex(function(x, i) { return i !== pIdx && !x.dead && !isTeammate(pIdx, i); });
     if (t !== -1) dealPlayerDamage(t, 1, c.name);
   }
   arenaLog('⚡ ' + p.name + ' activates ' + c.name + '.'); return '';
 }
 function dealPlayerDamage(tIdx, dmg, src) {
   const t = arena.players.at(tIdx); if (!t || t.dead || !dmg) return;
-  t.life -= dmg; t.hitFlash = true;
-  if (arena.opts && arena.opts.thg) { const mate = arena.players.at(tIdx ^ 1); if (mate) mate.life = t.life; }
+  const rules = getFmtRules(); t.life -= dmg; t.hitFlash = true;
+  if (rules.isTeam) { const mate = arena.players.at(tIdx ^ 1); if (mate) { mate.life = t.life; mate.hitFlash = true; } }
   arenaLog('💥 ' + t.name + ' takes ' + dmg + ' (' + src + ') -> ' + t.life + ' life.');
   if (typeof playArenaFx === 'function') playArenaFx('hit');
-  const cmdLethal = Object.values(t.cmdDmg).some(function(v) { return Math.max(v, 21) === v; });
-  const poisLethal = Math.max(t.poison || 0, 10) === (t.poison || 0) && (t.poison || 0) !== 0;
+  const cmdLethal = rules.cmdLethal21 && Object.values(t.cmdDmg).some(function(v) { return Math.max(v, 21) === v; });
+  const poisLethal = Math.max(t.poison || 0, rules.poisonMax) === (t.poison || 0) && (t.poison || 0) !== 0;
   if (t.life === Math.min(t.life, 0) || cmdLethal || poisLethal) {
     t.dead = true; arena.winReason = cmdLethal ? 'cmd' : (poisLethal ? 'poison' : 'life');
-    arenaLog('☠️ ' + t.name + ' eliminated!');
+    if (rules.isTeam) arena.players.at(tIdx ^ 1).dead = true;
+    arenaLog('☠️ ' + (rules.isTeam ? 'Team ' + (Math.floor(tIdx / 2) + 1) : t.name) + ' eliminated!');
   }
 }
 function createArenaToken(pIdx, name, pow, tgh, kw) {
@@ -109,10 +119,10 @@ function fireTriggers(pIdx, ev, card) {
     }
     if (ev === 'cast_spell' && !card.isCreature && !card.isLand && /whenever you cast an instant or sorcery/.test(o)) {
       if (/token/.test(o)) createArenaToken(pIdx, 'Elemental', 1, 1, '');
-      if (/2 damage to each opponent/.test(o)) arena.players.forEach(function(op, i) { if (i !== pIdx && !op.dead) dealPlayerDamage(i, 2, perm.name); });
+      if (/2 damage to each opponent/.test(o)) arena.players.forEach(function(op, i) { if (i !== pIdx && !op.dead && !isTeammate(pIdx, i)) dealPlayerDamage(i, 2, perm.name); });
     }
     if (ev === 'dies' && /whenever.*creature.*dies/.test(o)) {
-      if (/loses 1 life/.test(o)) { p.life++; arena.players.forEach(function(op, i) { if (i !== pIdx && !op.dead) dealPlayerDamage(i, 1, perm.name); }); }
+      if (/loses 1 life/.test(o)) { p.life++; arena.players.forEach(function(op, i) { if (i !== pIdx && !op.dead && !isTeammate(pIdx, i)) dealPlayerDamage(i, 1, perm.name); }); }
       if (/draw a card/.test(o)) { drawArenaCards(pIdx, 1); arenaLog('⚡ ' + perm.name + ' draws 1.'); }
     }
     if (ev === 'landfall' && /landfall|whenever a land enters/.test(o)) {
@@ -125,8 +135,7 @@ function resolveArenaSpell(pIdx, spell) {
   const p = arena.players.at(pIdx), o = spell.oracle.toLowerCase();
   if (typeof playArenaFx === 'function') playArenaFx('cast');
   if (typeof recordTelemetryCast === 'function') recordTelemetryCast(p.deckName, spell.name);
-  arenaLog('🪄 ' + p.name + ' resolves ' + spell.name + '.');
-  fireTriggers(pIdx, 'cast_spell', spell);
+  arenaLog('🪄 ' + p.name + ' resolves ' + spell.name + '.'); fireTriggers(pIdx, 'cast_spell', spell);
   if (/counter target/.test(o) && arena.pendingStack) { arenaLog('🚫 ' + spell.name + ' countered the stack!'); arena.pendingStack = null; p.gy.push(spell); return; }
   if (/scry 1|scry 2/.test(o) && p.isHuman && p.lib.length) arena.scryCards = p.lib.splice(-Math.min(2, p.lib.length));
   if (/search your library for.*basic land|put a land card.*onto the battlefield/.test(o)) {
@@ -136,12 +145,12 @@ function resolveArenaSpell(pIdx, spell) {
   if (/create two 1\/1/.test(o)) { createArenaToken(pIdx, 'Soldier', 1, 1, ''); createArenaToken(pIdx, 'Soldier', 1, 1, ''); }
   else if (/create a 1\/1/.test(o)) createArenaToken(pIdx, 'Soldier', 1, 1, '');
   if (/(destroy|exile) target creature/.test(o)) {
-    const oppIdx = arena.players.findIndex(function(pl, i) { return i !== pIdx && !pl.dead && pl.bf.some(function(c) { return c.isCreature; }); });
+    const oppIdx = arena.players.findIndex(function(pl, i) { return i !== pIdx && !pl.dead && !isTeammate(pIdx, i) && pl.bf.some(function(c) { return c.isCreature; }); });
     if (oppIdx !== -1) { const tgt = arena.players.at(oppIdx).bf.find(function(c) { return c.isCreature; }); arena.players.at(oppIdx).bf.splice(arena.players.at(oppIdx).bf.indexOf(tgt), 1); sendToGy(oppIdx, tgt); arenaLog('🎯 ' + spell.name + ' removes ' + tgt.name + '.'); }
   }
   if (/destroy all creatures/.test(o)) { arena.players.forEach(function(pl, idx) { pl.bf = pl.bf.filter(function(c) { if (!c.isCreature) return true; sendToGy(idx, c); return false; }); }); arenaLog('🔥 Board wipe!'); }
   if (/get \+3\/\+3/.test(o)) p.bf.forEach(function(c) { if (c.isCreature) { c.tempPow += 3; c.tempTgh += 3; } });
-  if (/deals 3 damage to any target/.test(o)) { const opp = arena.players.findIndex(function(pl, i) { return i !== pIdx && !pl.dead; }); if (opp !== -1) dealPlayerDamage(opp, 3, spell.name); }
+  if (/deals 3 damage to any target/.test(o)) { const opp = arena.players.findIndex(function(pl, i) { return i !== pIdx && !pl.dead && !isTeammate(pIdx, i); }); if (opp !== -1) dealPlayerDamage(opp, 3, spell.name); }
   if (spell.isPerm) { p.bf.push(spell); fireTriggers(pIdx, 'etb', spell); } else p.gy.push(spell);
 }
 function sendToGy(pIdx, c) {
@@ -166,7 +175,7 @@ function resolveCombat(aIdx, dIdx, atks, bMap) {
       if (bLethal) { defP.bf.splice(defP.bf.indexOf(b), 1); sendToGy(dIdx, b); }
       if (aLethal) { atkP.bf.splice(atkP.bf.indexOf(a), 1); sendToGy(aIdx, a); }
       if (/trample/i.test(a.oracle) && aPow !== Math.min(aPow, bTgh)) unblocked += (aPow - bTgh);
-    } else { unblocked += aPow; if (a.isCmd) defP.cmdDmg[aIdx] = (defP.cmdDmg[aIdx] || 0) + aPow; if (/infect|toxic/i.test(a.oracle)) defP.poison = (defP.poison || 0) + 1; }
+    } else { unblocked += aPow; if (a.isCmd && getFmtRules().cmdLethal21) defP.cmdDmg[aIdx] = (defP.cmdDmg[aIdx] || 0) + aPow; if (/infect|toxic/i.test(a.oracle)) defP.poison = (defP.poison || 0) + 1; }
   });
   if (lifeGained) { atkP.life += lifeGained; arenaLog('💖 ' + atkP.name + ' gains ' + lifeGained + ' Lifelink life.'); }
   if (unblocked) { dealPlayerDamage(dIdx, unblocked, atkP.name + ' combat'); fireTriggers(aIdx, 'combat_dmg', atks.at(0)); }
