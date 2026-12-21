@@ -159,14 +159,17 @@ async function processImportString(rawText, target) {
     else store[bucket].push(obj);
     if (it.dest === 'decks' && !state.commanders[bucket]) {
       const words = bucket.toLowerCase().split(/\s+/).filter(w => w.length > 3);
-      if (words.some(w => obj.name.toLowerCase().includes(w)) && /legendary/i.test(obj.type)) state.commanders[bucket] = obj;
+      if (words.some(w => obj.name.toLowerCase().includes(w)) && /legendary/i.test(obj.type)) state.commanders[bucket] = obj.id;
     }
     added += it.qty;
   });
   if (folderSet.size > 0) state.curFolder = Array.from(folderSet).at(0);
   if (deckSet.size > 0) state.curDeck = Array.from(deckSet).at(0);
-  try { saveAndRender(); } catch (e) { alert('Storage full: ' + e.message); }
-  setImpStatus(target, 'Done! ' + added + ' cards -> ' + folderSet.size + ' folder(s) & ' + deckSet.size + ' deck(s)!');
+  try { saveAndRender(); } catch (e) { alert('Storage error: ' + e.message); }
+  const msg = 'Done! ' + added + ' cards -> ' + folderSet.size + ' folder(s) & ' + deckSet.size + ' deck(s)!';
+  setImpStatus(target, msg);
+  const toast = document.getElementById('colToast');
+  if (toast) toast.textContent = msg;
 }
 
 function exportDeckText() {
