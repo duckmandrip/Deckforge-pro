@@ -4,13 +4,13 @@ function toggleImportBox(target) {
   box.className = box.className === 'fbox' ? 'fbox hide' : 'fbox';
 }
 
-function splitCsvLine(line) {
+function splitCsvLine(line, sep) {
   const cols = new Array();
   let cur = '', inQ = false;
   for (let i = 0; i < line.length; i++) {
     const ch = line.at(i);
     if (ch === '"') { inQ = !inQ; }
-    else if (ch === ',' && !inQ) { cols.push(cur.trim()); cur = ''; }
+    else if (ch === sep && !inQ) { cols.push(cur.trim()); cur = ''; }
     else { cur += ch; }
   }
   cols.push(cur.trim());
@@ -20,7 +20,8 @@ function splitCsvLine(line) {
 function parseManaBoxCsv(raw) {
   const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   if (lines.length < 2) return new Array();
-  const headers = splitCsvLine(lines.at(0)).map(h => h.toLowerCase());
+  const sep = lines.at(0).includes(';') ? ';' : ',';
+  const headers = splitCsvLine(lines.at(0), sep).map(h => h.replace(/^"|"$/g, '').toLowerCase());
   const nameIdx = headers.findIndex(h => h === 'name' || h === 'card name');
   const qtyIdx = headers.findIndex(h => h === 'quantity' || h === 'count');
   const binderIdx = headers.findIndex(h => h === 'binder name' || h === 'folder' || h === 'list');
@@ -31,7 +32,7 @@ function parseManaBoxCsv(raw) {
   const items = new Array();
 
   for (let i = 1; i < lines.length; i++) {
-    const cols = splitCsvLine(lines.at(i));
+    const cols = splitCsvLine(lines.at(i), sep).map(c => c.replace(/^"|"$/g, ''));
     const name = cols.at(nameIdx);
     if (!name) continue;
     const count = qtyIdx > -1 ? (parseInt(cols.at(qtyIdx), 10) || 1) : 1;
@@ -46,7 +47,7 @@ function parseManaBoxCsv(raw) {
 
 function parseDeckText(raw, defaultTarget) {
   const firstLine = (raw.split(/\r?\n/).at(0) || '').toLowerCase();
-  if (firstLine.includes(',') && (firstLine.includes('name') || firstLine.includes('quantity'))) {
+  if ((firstLine.includes(',') || firstLine.includes(';')) && (firstLine.includes('name') || firstLine.includes('quantity'))) {
     return parseManaBoxCsv(raw);
   }
 
@@ -110,7 +111,7 @@ async function runBulkImport(target) {
   const st = document.getElementById(stId);
   const btn = document.getElementById(btnId);
 
-  if (!entries.length) { st.textContent = 'Paste a list or choose a ManaBox CSV file first.'; return; }
+  if (!entries.length) { st.textContent = 'Could not read cards. Check CSV header or paste text.'; return; }
   btn.disabled = true;
 
   const uniqueNames = Array.from(new Set(entries.map(e => e.name)));
