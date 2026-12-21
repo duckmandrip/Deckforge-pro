@@ -18,18 +18,18 @@ function splitCsvLine(line, sep) {
 }
 
 function parseManaBoxCsv(raw) {
-  const cleanRaw = raw.replace(/^\uFEFF/, '');
-  const lines = cleanRaw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const lines = raw.replace(/^\uFEFF/, '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   if (lines.length < 2) return new Array();
 
-  const sep = lines.at(0).includes(';') ? ';' : ',';
-  const headers = splitCsvLine(lines.at(0), sep).map(h => h.replace(/^"|"$/g, '').trim().toLowerCase());
+  const sep = (lines.at(0).split(';').length > lines.at(0).split(',').length) ? ';' : ',';
+  const headers = splitCsvLine(lines.at(0), sep).map(h => h.replace(/["'\uFEFF]/g, '').trim().toLowerCase());
 
-  const nameIdx = headers.findIndex(h => h === 'name' || h === 'card name' || h === 'card');
-  const qtyIdx = headers.findIndex(h => h === 'quantity' || h === 'count' || h === 'qty');
-  const binderIdx = headers.findIndex(h => h === 'binder name' || h === 'binder' || h === 'folder' || h === 'list' || h === 'deck');
-  const typeIdx = headers.findIndex(h => h === 'binder type' || h === 'type' || h === 'category');
-  const cmdrIdx = headers.findIndex(h => h === 'commander' || h === 'is commander');
+  let nameIdx = headers.findIndex(h => h === 'name' || h === 'card name' || h === 'card');
+  if (nameIdx === -1) nameIdx = headers.findIndex(h => h.includes('name') && !h.includes('binder') && !h.includes('set'));
+  const qtyIdx = headers.findIndex(h => h.includes('quant') || h === 'count' || h === 'qty');
+  const binderIdx = headers.findIndex(h => h.includes('binder name') || h === 'binder' || h === 'folder' || h === 'list');
+  const typeIdx = headers.findIndex(h => h.includes('binder type') || h === 'type');
+  const cmdrIdx = headers.findIndex(h => h.includes('commander'));
 
   if (nameIdx === -1) return new Array();
   const items = new Array();
@@ -49,10 +49,11 @@ function parseManaBoxCsv(raw) {
 }
 
 function parseDeckText(raw, defaultTarget) {
-  const cleanRaw = raw.replace(/^\uFEFF/, '');
+  const cleanRaw = raw.replace(/^\uFEFF/, '').trim();
   const firstLine = (cleanRaw.split(/\r?\n/).at(0) || '').toLowerCase();
-  if ((firstLine.includes(',') || firstLine.includes(';')) && (firstLine.includes('name') || firstLine.includes('quantity') || firstLine.includes('binder'))) {
-    return parseManaBoxCsv(cleanRaw);
+  if ((firstLine.includes(',') || firstLine.includes(';')) && (firstLine.includes('name') || firstLine.includes('quant') || firstLine.includes('binder') || firstLine.includes('scryfall'))) {
+    const csvRes = parseManaBoxCsv(cleanRaw);
+    if (csvRes.length) return csvRes;
   }
 
   const lines = cleanRaw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
@@ -63,19 +64,12 @@ function parseDeckText(raw, defaultTarget) {
 
   lines.forEach(line => {
     const low = line.toLowerCase();
-    if (low === 'commander' || low === 'commander:' || low === '// commander') {
-      nextIsCmdr = true;
-      return;
-    }
+    if (low === 'commander' || low === 'commander:' || low === '// commander') { nextIsCmdr = true; return; }
     const secMatch = line.match(/^(?:\/\/|\[)\s*(.+?)\]?$/);
     if (secMatch && !low.startsWith('// deck') && !low.startsWith('// main')) {
       const secTitle = secMatch.at(1).trim();
-      if (secTitle.toLowerCase().startsWith('deck:')) {
-        curIsDeck = true;
-        curGroup = secTitle.slice(5).trim() || 'Imported Deck';
-      } else {
-        curGroup = secTitle;
-      }
+      if (secTitle.toLowerCase().startsWith('deck:')) { curIsDeck = true; curGroup = secTitle.slice(5).trim() || 'Imported Deck'; }
+      else { curGroup = secTitle; }
       return;
     }
     if (low === 'deck' || low === 'mainboard' || low === 'sideboard') return;
