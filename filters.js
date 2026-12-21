@@ -1,101 +1,42 @@
-let selColors = new Array();
-let advFilterOpen = false;
-let idMode = false;
-
-function toggleFilterBox() {
-  const box = document.getElementById('filterBox');
-  box.className = box.className === 'fbox' ? 'fbox hide' : 'fbox';
-}
-
-function toggleAdvFilter() {
-  advFilterOpen = !advFilterOpen;
-  document.getElementById('advFilterBox').className = advFilterOpen ? 'adv-box' : 'adv-box hide';
-  document.getElementById('advToggleBtn').textContent = advFilterOpen ? '- Hide Combo & Advanced' : '+ Combo, Subtype & Keywords';
-}
-
+let selColors = new Array(), exactIdMode = true;
+const toggleFilterBox = () => { const b = document.getElementById('filterBox'); if (b) b.classList.toggle('hide'); };
+const toggleAdvFilter = () => { const b = document.getElementById('advFilterBox'); if (b) b.classList.toggle('hide'); };
 function toggleIdMode() {
-  idMode = !idMode;
+  exactIdMode = !exactIdMode;
   const btn = document.getElementById('idModeBtn');
-  btn.textContent = idMode ? 'Commander ID (<=)' : 'Exact Color (>=)';
-  btn.style.background = idMode ? '#10b981' : '#282834';
+  if (btn) btn.textContent = exactIdMode ? 'Exact Color (>=)' : 'Commander ID (<=)';
 }
-
 function toggleColor(c, btn) {
-  if (selColors.includes(c)) {
-    selColors = selColors.filter(x => x !== c);
-    btn.className = 'cchip';
-  } else {
-    selColors.push(c);
-    btn.className = 'cchip on';
-  }
+  const idx = selColors.indexOf(c);
+  if (idx === -1) { selColors.push(c); btn.classList.add('on'); } else { selColors.splice(idx, 1); btn.classList.remove('on'); }
 }
-
 function resetFilters() {
   selColors = new Array();
-  idMode = false;
-  const idBtn = document.getElementById('idModeBtn');
-  if (idBtn) { idBtn.textContent = 'Exact Color (>=)'; idBtn.style.background = '#282834'; }
-  document.querySelectorAll('.cchip').forEach(b => b.className = 'cchip');
-  ['fType', 'fSub', 'fCmc', 'fRarity', 'fFormat', 'fPrice', 'fSort', 'fOwned', 'fCombo', 'fKw', 'fOracle'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.value = '';
-  });
-  document.getElementById('q').value = '';
+  document.querySelectorAll('.cchip').forEach(b => b.classList.remove('on'));
+  ['fType', 'fCmc', 'fFormat', 'fRarity', 'fPrice', 'fOwned', 'fSort', 'fCombo', 'fKw', 'fSub', 'fOracle'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
 }
-
 function buildFilteredQuery(rawText) {
-  let parts = new Array();
-  if (rawText) parts.push(rawText);
-
-  if (selColors.length) {
-    const pureColors = selColors.filter(x => x !== 'c').join('');
-    if (selColors.includes('c') && !pureColors) {
-      parts.push(idMode ? 'id=c' : 'c=c');
-    } else if (pureColors) {
-      parts.push((idMode ? 'id<=' : 'c>=') + pureColors);
-    }
-  }
-
-  const type = document.getElementById('fType')?.value;
-  const sub = document.getElementById('fSub')?.value.trim();
-  const cmc = document.getElementById('fCmc')?.value;
-  const rar = document.getElementById('fRarity')?.value;
-  const fmt = document.getElementById('fFormat')?.value;
-  const price = document.getElementById('fPrice')?.value;
-  const sort = document.getElementById('fSort')?.value;
-  const combo = document.getElementById('fCombo')?.value;
-  const kw = document.getElementById('fKw')?.value;
-  const oracle = document.getElementById('fOracle')?.value.trim();
-
-  if (type) parts.push('t:' + type);
-  if (sub) parts.push('t:' + sub.replace(/\s+/g, ''));
-  if (cmc) parts.push(cmc === '6+' ? 'mv>=6' : 'mv=' + cmc);
-  if (rar) parts.push('r:' + rar);
-  if (fmt) parts.push('f:' + fmt);
-  if (price) parts.push('usd<=' + price);
-  if (combo) parts.push(combo);
-  if (kw) parts.push('kw:' + kw);
-  if (oracle) parts.push('o:"' + oracle.replace(/"/g, '') + '"');
-  if (sort) parts.push(sort);
-
-  return parts.join(' ');
+  const p = new Array(), val = id => (document.getElementById(id) || {}).value || '';
+  if (rawText) p.push(rawText);
+  if (selColors.length) p.push((exactIdMode ? 'id>=' : 'id<=') + selColors.join(''));
+  if (val('fType')) p.push('t:' + val('fType'));
+  if (val('fCmc')) p.push(val('fCmc') === '6+' ? 'mv>=6' : 'mv=' + val('fCmc'));
+  if (val('fFormat')) p.push('f:' + val('fFormat'));
+  if (val('fRarity')) p.push('r:' + val('fRarity'));
+  if (val('fPrice')) p.push('usd<=' + val('fPrice'));
+  if (val('fCombo')) p.push(val('fCombo'));
+  if (val('fKw')) p.push('kw:' + val('fKw'));
+  if (val('fSub').trim()) p.push('t:' + val('fSub').trim());
+  if (val('fOracle').trim()) p.push('o:"' + val('fOracle').trim() + '"');
+  if (val('fSort')) p.push(val('fSort'));
+  return p.join(' ').trim();
 }
-
-function getOwnedCount(cardName) {
-  let total = 0;
-  Object.values(state.folders || {}).forEach(list => {
-    list.forEach(item => {
-      if (item.name.toLowerCase() === cardName.toLowerCase()) total += item.count;
-    });
-  });
-  return total;
+function getOwnedCount(name) {
+  const t = (name || '').toLowerCase(); let n = 0;
+  Object.values(state.folders || {}).forEach(l => l.forEach(c => { if ((c.name || '').toLowerCase() === t) n += c.count; }));
+  return n;
 }
-
 function applyOwnershipFilter(cards) {
-  const mode = document.getElementById('fOwned')?.value || '';
-  if (!mode) return cards;
-  return cards.filter(c => {
-    const owned = getOwnedCount(c.name) > 0;
-    return mode === 'owned' ? owned : !owned;
-  });
+  const m = (document.getElementById('fOwned') || {}).value || '';
+  return !m ? cards : cards.filter(c => m === 'owned' ? getOwnedCount(c.name) > 0 : getOwnedCount(c.name) === 0);
 }
