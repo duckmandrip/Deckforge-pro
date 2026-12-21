@@ -25,38 +25,69 @@ function splitCsvRow(line, sep) {
 
 function parseImportData(rawText, defaultTarget) {
   const clean = rawText.replace(/\u0000/g, '').replace(/^\uFEFF/, '').trim();
-  const lines = clean.split(/\r?\n/).filter(l => l.trim().length > 0);
-  if (!lines.length) return new Array();
+  let lines = clean.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+  if (!lines.length) return { items: new Array(), debug: 'File was empty (0 bytes)' };
+
+  let forcedSep = '';
+  if (/^sep\s*=\s*[,;\t]/i.test(lines.at(0))) {
+    forcedSep = lines.at(0).slice(-1);
+    lines = lines.slice(1);
+  }
+  if (!lines.length) return { items: new Array(), debug: 'No rows after sep= line' };
 
   const first = lines.at(0);
-  let sep = ',';
-  if (first.split('\t').length > first.split(',').length) sep = '\t';
-  else if (first.split(';').length > first.split(',').length) sep = ';';
+  let sep = forcedSep || ',';
+  if (!forcedSep) {
+    if (first.split('\t').length > first.split(',').length) sep = '\t';
+    else if (first.split(';').length > first.split(',').length) sep = ';';
+  }
 
   if (first.includes(sep)) {
-    const headers = splitCsvRow(first, sep).map(h => h.replace(/^"|"$/g, '').trim().toLowerCase());
-    const nameIdx = headers.findIndex(h => h === 'name' || h === 'card name');
-    const qtyIdx = headers.findIndex(h => h === 'quantity' || h === 'count');
-    const binderIdx = headers.findIndex(h => h === 'binder name' || h === 'binder' || h === 'folder name' || h === 'folder' || h === 'deck name' || h === 'deck');
-    const typeIdx = headers.findIndex(h => h === 'binder type' || h === 'list type' || h === 'category');
-    const cmdrIdx = headers.findIndex(h => h === 'commander' || h === 'is commander');
+    const row0 = splitCsvRow(first, sep).map(h => h.replace(/^"|"$/g, '').trim().toLowerCase());
+    const hasHeader = row0.some(h => h.includes('name') || h.includes('quant') || h.includes('binder') || h.includes('set') || h.includes('scryfall'));
 
-    if (nameIdx > -1) {
-      const items = new Array();
-      for (let i = 1; i < lines.length; i++) {
-        const cols = splitCsvRow(lines.at(i), sep);
-        const name = cols.at(nameIdx);
-        if (!name) continue;
-        const count = qtyIdx > -1 ? (parseInt(cols.at(qtyIdx), 10) || 1) : 1;
-        const rawGroup = binderIdx > -1 ? cols.at(binderIdx).trim() : '';
-        const groupName = rawGroup || (defaultTarget === 'decks' ? state.curDeck : state.curFolder);
-        const bType = typeIdx > -1 ? (cols.at(typeIdx) || '').trim().toLowerCase() : '';
-        const isDeck = bType === 'deck' || bType.includes('deck') || (typeIdx === -1 && defaultTarget === 'decks');
-        const isCmdr = cmdrIdx > -1 && (cols.at(cmdrIdx) || '').trim().toLowerCase() === 'true';
-        items.push({ name, count, groupName, isDeck, isCmdr });
+    let nameIdx = row0.findIndex(h => h === 'name' || h === 'card name' || h === 'card' || h === 'title');
+    if (nameIdx === -1) nameIdx = row0.findIndex(h => h.includes('name') && !h.includes('binder') && !h.includes('set') && !h.includes('folder'));
+    let qtyIdx = row0.findIndex(h => h.includes('quant') || h === 'count' || h === 'qty');
+    let binderIdx = row0.findIndex(h => h.includes('binder name') || h === 'binder' || h === 'folder name' || h === 'folder' || h === 'deck name' || h === 'deck' || h === 'list');
+    let typeIdx = row0.findIndex(h => h.includes('binder type') || h === 'list type' || h === 'category');
+    let cmdrIdx = row0.findIndex(h => h.includes('commander'));
+    let scryIdx = row0.findIndex(h => h === 'scryfall id' || h === 'scryfall_id');
+
+    if (!hasHeader) {
+      if (row0.length >= 4 && (row0.at(1) === 'binder' || row0.at(1) === 'deck')) {
+        binderIdx = 0; typeIdx = 1; nameIdx = 2;
+        qtyIdx = row0.findIndex((v, idx) => idx > 2 && /^\d+$/.test(v));
+      } else if (/^\d+$/.test(row0.at(0))) {
+        qtyIdx = 0; nameIdx = 1;
+      } else {
+        nameIdx = 0;
+        qtyIdx = row0.findIndex((v, idx) => idx > 0 && /^\d+$/.test(v));
       }
-      return items;
     }
+
+    if (nameIdx === -1 && scryIdx === -1) {
+      return { items: new Array(), debug: 'Headers found: ' + row0.join(' | ') };
+    }
+
+    const items = new Array();
+    const startRow = hasHeader ? 1 : 0;
+
+    for (let i = startRow; i < lines.length; i++) {
+      const cols = splitCsvRow(lines.at(i), sep);
+      const name = nameIdx > -1 ? (cols.at(nameIdx) || '').replace(/^"|"$/g, '').trim() : '';
+      const scryId = scryIdx > -1 ? (cols.at(scryIdx) || '').replace(/^"|"$/g, '').trim() : '';
+      if (!name && !scryId) continue;
+
+      const count = qtyIdx > -1 ? (parseInt(cols.at(qtyIdx), 10) || 1) : 1;
+      const rawGroup = binderIdx > -1 ? (cols.at(binderIdx) || '').replace(/^"|"$/g, '').trim() : '';
+      const groupName = rawGroup || (defaultTarget === 'decks' ? state.curDeck : state.curFolder);
+      const bType = typeIdx > -1 ? (cols.at(typeIdx) || '').replace(/^"|"$/g, '').trim().toLowerCase() : '';
+      const isDeck = bType === 'deck' || bType.includes('deck') || (typeIdx === -1 && defaultTarget === 'decks');
+      const isCmdr = cmdrIdx > -1 && (cols.at(cmdrIdx) || '').replace(/^"|"$/g, '').trim().toLowerCase() === 'true';
+      items.push({ name, scryId, count, groupName, isDeck, isCmdr });
+    }
+    return { items, debug: '' };
   }
 
   const parsed = new Array();
@@ -74,17 +105,23 @@ function parseImportData(rawText, defaultTarget) {
     const m = stripped.match(/^(\d+)x?\s+(.+)$/i);
     const count = m ? parseInt(m.at(1), 10) : 1;
     const name = (m ? m.at(2) : stripped).trim();
-    if (name) parsed.push({ name, count, groupName: curGroup, isDeck: curIsDeck, isCmdr });
+    if (name) parsed.push({ name, scryId: '', count, groupName: curGroup, isDeck: curIsDeck, isCmdr });
   });
-  return parsed;
+  return { items: parsed, debug: 'First line: ' + first.slice(0, 60) };
 }
 function handleCsvFile(inputEl, target) {
   const file = inputEl.files && inputEl.files.at(0);
   if (!file) return;
   const stId = target === 'decks' ? 'deckImpStatus' : 'colImpStatus';
   const st = document.getElementById(stId);
-  st.textContent = `Reading ${file.name}...`;
 
+  if (file.size === 0) {
+    st.textContent = 'File read as 0 bytes by browser. Try selecting from Internal Storage -> Download.';
+    inputEl.value = '';
+    return;
+  }
+
+  st.textContent = `Reading ${file.name}...`;
   const reader = new FileReader();
   reader.onload = function(evt) {
     const content = evt.target.result || '';
@@ -92,7 +129,8 @@ function handleCsvFile(inputEl, target) {
     processImportString(content, target);
   };
   reader.onerror = function() {
-    st.textContent = 'Failed to read file.';
+    st.textContent = 'Browser blocked reading file.';
+    inputEl.value = '';
   };
   reader.readAsText(file);
 }
@@ -110,21 +148,28 @@ async function processImportString(rawText, target) {
   const st = document.getElementById(stId);
   const btn = document.getElementById(btnId);
 
-  const entries = parseImportData(rawText, target);
+  const result = parseImportData(rawText, target);
+  const entries = result.items;
   if (!entries.length) {
-    st.textContent = 'No valid cards found in file.';
+    st.textContent = `Cards not recognized. (${result.debug})`;
     return;
   }
 
   btn.disabled = true;
-  const uniqueNames = Array.from(new Set(entries.map(e => e.name)));
+  const uniqueMap = new Map();
+  entries.forEach(e => {
+    const key = (e.scryId || e.name).toLowerCase();
+    if (!uniqueMap.has(key)) uniqueMap.set(key, e.scryId ? { id: e.scryId } : { name: e.name });
+  });
+
+  const uniqueKeys = Array.from(uniqueMap.keys());
   const cardMap = {};
   let missing = 0;
 
-  for (let i = 0; i < uniqueNames.length; i += 70) {
-    st.textContent = `Importing ${Math.min(i + 70, uniqueNames.length)} / ${uniqueNames.length} unique cards...`;
-    const chunk = uniqueNames.slice(i, i + 70);
-    const identifiers = chunk.map(name => ({ name }));
+  for (let i = 0; i < uniqueKeys.length; i += 70) {
+    st.textContent = `Importing ${Math.min(i + 70, uniqueKeys.length)} / ${uniqueKeys.length} unique cards...`;
+    const chunkKeys = uniqueKeys.slice(i, i + 70);
+    const identifiers = chunkKeys.map(k => uniqueMap.get(k));
 
     try {
       const res = await fetch(API_BASE + '/cards/collection', {
@@ -135,12 +180,12 @@ async function processImportString(rawText, target) {
       const data = await res.json();
       const cards = data.data || new Array();
 
-      chunk.forEach(reqName => {
-        const match = cards.find(c =>
-          c.name.toLowerCase() === reqName.toLowerCase() ||
-          c.name.toLowerCase().startsWith(reqName.toLowerCase() + ' //')
-        );
-        if (match) cardMap[reqName.toLowerCase()] = extractCardData(match);
+      chunkKeys.forEach(k => {
+        const req = uniqueMap.get(k);
+        const match = req.id
+          ? cards.find(c => c.id === req.id)
+          : cards.find(c => c.name.toLowerCase() === req.name.toLowerCase() || c.name.toLowerCase().startsWith(req.name.toLowerCase() + ' //'));
+        if (match) cardMap[k] = extractCardData(match);
         else missing++;
       });
     } catch (err) {
@@ -148,14 +193,15 @@ async function processImportString(rawText, target) {
       btn.disabled = false;
       return;
     }
-    if (i + 70 < uniqueNames.length) await new Promise(r => setTimeout(r, 110));
+    if (i + 70 < uniqueKeys.length) await new Promise(r => setTimeout(r, 110));
   }
 
   let totalCards = 0;
   const groups = new Set();
 
   entries.forEach(entry => {
-    const cardObj = cardMap[entry.name.toLowerCase()];
+    const key = (entry.scryId || entry.name).toLowerCase();
+    const cardObj = cardMap[key];
     if (!cardObj) return;
 
     const bucket = entry.isDeck ? 'decks' : 'folders';
