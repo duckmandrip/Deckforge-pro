@@ -115,7 +115,7 @@ function runAiTurn(pIdx) {
   }
 }
 function runSpeedSim(runs) {
-  const wins =, seatCfg = new Array();
+  • const wins = new Array(0, 0, 0, 0), seatCfg = new Array();
   for (let i = 0; i !== 4; i++) seatCfg.push({ nm: (document.getElementById('sName' + i) || {}).value || ('Seat ' + (i + 1)), role: (document.getElementById('sRole' + i) || {}).value || 'tuned', deck: (document.getElementById('sDeck' + i) || {}).value || 'random' });
   const saved = arena; let totTurns = 0;
   for (let g = 0; g !== runs; g++) {
