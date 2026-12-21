@@ -118,6 +118,7 @@ function saveAndRender() {
     if (cmdCard) { cmdBox.classList.remove('hide'); cmdBox.innerHTML = '<div class="cmd-banner" style="cursor:pointer;" onclick="openViewer(\'decks\',\'' + cmdCard.id + '\')"><img src="' + cmdCard.art + '" /><div class="cmd-info"><div style="font-size:10px;color:#f59e0b;font-weight:bold;">COMMANDER</div><div style="font-weight:bold;font-size:14px;">' + cmdCard.name + '</div></div></div>'; }
     else cmdBox.classList.add('hide');
   }
+  if (typeof renderDeckStats === 'function') renderDeckStats();
   let allC = 0, allT = 0;
   Object.values(state.folders).forEach(function(a) { a.forEach(function(x) { allC += x.count; allT += x.price * x.count; }); });
   Object.values(state.decks).forEach(function(a) { a.forEach(function(x) { allC += x.count; allT += x.price * x.count; }); });
@@ -128,4 +129,6 @@ function saveAndRender() {
   document.getElementById('cList').innerHTML = cList.map(function(x) { return '<div class="row"><div style="flex:1;min-width:0;cursor:pointer;" onclick="openViewer(\'folders\',\'' + x.id + '\')"><div style="font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + x.count + 'x ' + x.name + '</div><div style="font-size:11px;color:#10b981;">$' + (x.price * x.count).toFixed(2) + '</div></div><button style="background:#282834;padding:4px 7px;font-size:11px;" onclick="folderToDeck(\'' + x.id + '\')">+Deck</button><button style="background:#282834;padding:4px 8px;" onclick="modCard(\'folders\',\'' + x.id + '\',-1)">-</button><button style="padding:4px 8px;" onclick="modCard(\'folders\',\'' + x.id + '\',1)">+</button></div>'; }).join('');
   if (lastResults.length) renderSearch();
 }
+saveAndRender();
+
 saveAndRender();
