@@ -38,7 +38,6 @@ function parseManaBoxCsv(raw, defaultTarget) {
   let cmdrIdx = row0.findIndex(h => h.includes('commander'));
 
   if (!hasHeader) {
-    // Fallback if no header row exists: guess columns by content
     if (row0.length >= 4 && (row0.at(1) === 'binder' || row0.at(1) === 'deck')) {
       binderIdx = 0; typeIdx = 1; nameIdx = 2;
       qtyIdx = row0.findIndex((v, idx) => idx > 2 && /^\d+$/.test(v));
@@ -107,18 +106,22 @@ function parseDeckText(raw, defaultTarget) {
   });
   return parsed;
 }
-function handleCsvFile(inputEl, target) {
+async function handleCsvFile(inputEl, target) {
   const file = inputEl.files && inputEl.files.at(0);
   if (!file) return;
   const txtId = target === 'decks' ? 'deckImpTxt' : 'colImpTxt';
   const stId = target === 'decks' ? 'deckImpStatus' : 'colImpStatus';
-  document.getElementById(stId).textContent = `Reading ${file.name}...`;
-  const reader = new FileReader();
-  reader.onload = e => {
-    document.getElementById(txtId).value = e.target.result || '';
+  const st = document.getElementById(stId);
+  st.textContent = `Reading ${file.name}...`;
+  try {
+    const buf = await file.arrayBuffer();
+    const text = new TextDecoder('utf-8').decode(buf);
+    document.getElementById(txtId).value = text;
+    inputEl.value = '';
     runBulkImport(target);
-  };
-  reader.readAsText(file);
+  } catch (err) {
+    st.textContent = 'File read error: ' + err.message;
+  }
 }
 
 async function runBulkImport(target) {
