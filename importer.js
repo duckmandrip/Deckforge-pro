@@ -30,12 +30,12 @@ function splitCsvRow(line, sep) {
   return out;
 }
 function handleCsvFile(inputEl, target) {
-  const file = inputEl.files && inputEl.files.at(0);
-  if (!file) { setImpStatus(target, 'No file selected.'); return; }
+  const file = inputEl && inputEl.files && inputEl.files.at(0);
+  if (!file) { setImpStatus(target, 'No file in picker.'); return; }
   setImpStatus(target, 'Reading ' + file.name + ' (' + Math.round(file.size / 1024) + ' KB)...');
   let finished = false;
   const timer = setTimeout(() => {
-    if (!finished) setImpStatus(target, 'Drive is still downloading file. Save CSV to phone Downloads first, or paste text below.');
+    if (!finished) setImpStatus(target, 'Still waiting on Android file stream. Save CSV to phone Downloads folder first.');
   }, 3000);
   const reader = new FileReader();
   reader.onload = function(e) {
@@ -43,7 +43,7 @@ function handleCsvFile(inputEl, target) {
     clearTimeout(timer);
     const text = (e.target && e.target.result) || '';
     if (!text.trim()) {
-      setImpStatus(target, 'File returned 0 bytes from Drive. Download CSV locally to phone first.');
+      setImpStatus(target, 'Error: File came through empty (0 bytes). Save CSV locally to Downloads first.');
       return;
     }
     const boxId = target === 'decks' ? 'deckImpTxt' : 'colImpTxt';
@@ -54,7 +54,7 @@ function handleCsvFile(inputEl, target) {
   reader.onerror = function() {
     finished = true;
     clearTimeout(timer);
-    setImpStatus(target, 'Browser could not open Drive file. Save to Downloads folder first.');
+    setImpStatus(target, 'Read blocked by Android. Save CSV to Downloads folder first.');
   };
   reader.readAsText(file);
 }
@@ -77,8 +77,11 @@ function parseImportData(rawText, defaultTarget) {
     for (let i = 1; i < lines.length; i++) {
       const row = splitCsvRow(lines.at(i), sep);
       const name = nameIdx !== -1 ? (row.at(nameIdx) || '') : '';
-      const scryId = idIdx !== -1 ? (row.at(idIdx) || '') : '';
-      const qty = qtyIdx !== -1 ? (parseInt(row.at(qtyIdx), 10) || 1) : 1;
+      const rawId = idIdx !== -1 ? (row.at(idIdx) || '') : '';
+      const scryId = /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(rawId) ? rawId : '';
+      let qty = qtyIdx !== -1 ? parseInt(row.at(qtyIdx), 10) : 1;
+      if (isNaN(qty) && qtyIdx !== -1) qty = parseInt(row.at(qtyIdx + 1), 10);
+      if (isNaN(qty) || qty < 1) qty = 1;
       let bName = bNameIdx !== -1 ? (row.at(bNameIdx) || '').trim() : '';
       if (bName.toLowerCase() === 'collection') bName = 'Collection';
       const bType = bTypeIdx !== -1 ? (row.at(bTypeIdx) || '').toLowerCase().trim() : '';
@@ -103,6 +106,12 @@ function parseImportData(rawText, defaultTarget) {
 async function runBulkImport(target) {
   const id = target === 'decks' ? 'deckImpTxt' : 'colImpTxt';
   const el = document.getElementById(id);
+  const boxId = target === 'decks' ? 'deckImportBox' : 'colImportBox';
+  const fileIn = document.querySelector('#' + boxId + ' input');
+  if ((!el || !el.value.trim()) && fileIn && fileIn.files && fileIn.files.at(0)) {
+    handleCsvFile(fileIn, target);
+    return;
+  }
   if (!el || !el.value.trim()) { setImpStatus(target, 'Paste text or choose a CSV file first.'); return; }
   await processImportString(el.value, target);
 }
