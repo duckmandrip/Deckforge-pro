@@ -99,6 +99,79 @@ function canPayMana(pIdx, pipsStr, mv, xVal) {
   const remSrc = srcs.reduce(function(s, x) { return s + (x.used ? 0 : x.amt); }, 0);
   return Math.max(remFloat + remSrc, need.gen) === (remFloat + remSrc);
 }
+function payManaCost(pIdx, pipsStr, mv, xVal) {
+  const p = arena.players.at(pIdx); if (!p) return;
+  if (!p.manaPool) p.manaPool = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
+  const need = parseManaPips(pipsStr, mv, xVal), srcs = getManaSources(pIdx).sort(function(a, b) { return a.colors.length - b.colors.length; });
+  ['W', 'U', 'B', 'R', 'G', 'C'].forEach(function(col) {
+    while (need[col] !== 0 && p.manaPool[col] !== 0) { need[col]--; p.manaPool[col]--; }
+    for (let i = 0; i !== srcs.length && need[col] !== 0; i++) {
+      const s = srcs.at(i); if (s.card.tapped || !s.colors.includes(col)) continue;
+      s.card.tapped = true; const take = Math.min(need[col], s.amt); need[col] -= take; if (s.amt > take) p.manaPool.C += (s.amt - take);
+    }
+  });
+  let gen = need.gen;
+  ['C', 'G', 'R', 'B', 'U', 'W'].forEach(function(col) { while (gen !== 0 && p.manaPool[col] !== 0) { gen--; p.manaPool[col]--; } });
+  for (let i = 0; i !== srcs.length && gen !== 0; i++) { const s = srcs.at(i); if (s.card.tapped) continue; s.card.tapped = true; const take = Math.min(gen, s.amt); gen -= take; if (s.amt > take) p.manaPool.C += (s.amt - take); }
+}
+function countAvailMana(pIdx) { const p = arena.players.at(pIdx); return !p ? 0 : Object.values(p.manaPool || {}).reduce(function(s, v) { return s + v; }, 0) + getManaSources(pIdx).reduce(function(s, x) { return s + x.amt; }, 0); }
+function getEffectiveKeywords(pIdx, c) {
+  const p = arena.players.at(pIdx); let kw = (c.oracle + ' ' + (c.tempKw || '')).toLowerCase();
+  if (p) p.bf.forEach(function(att) { if (att.attachedTo === c.uid) { const m = att.oracle.toLowerCase().match(/(equipped|enchanted) creature (gets|has)[^\n.]+/g); if (m) kw += ' ' + m.join(' '); } });
+  return kw;
+}
+function getEffectiveStats(pIdx, c) {
+  const p = arena.players.at(pIdx), net = c.counters - (c.minusCnt || 0); let bp = 0, bt = 0;
+  if (p) p.bf.forEach(function(att) { if (att.attachedTo === c.uid) { const m = att.oracle.match(/([+-]\d+)\/([+-]\d+)/); if (m) { bp += parseInt(m.at(1), 10); bt += parseInt(m.at(2), 10); } } });
+  return { pow: Math.max(0, c.pow + net + c.tempPow + bp), tgh: Math.max(0, c.tgh + net + c.tempTgh + bt) };
+}
+function canTargetCard(srcPIdx, tgtPIdx, c) {
+  const kw = getEffectiveKeywords(tgtPIdx, c);
+  if (kw.includes('shroud')) return false;
+  if (srcPIdx !== tgtPIdx && !isTeammate(srcPIdx, tgtPIdx) && kw.includes('hexproof')) return false;
+  return true;
+}
+function parsePwAbilities(oracle) { return String(oracle || '').split('\n').map(function(ln) { const m = ln.match(/^([+-]?\d+|0):\s*(.+)$/); return m ? { delta: parseInt(m.at(1), 10), text: m.at(2) } : null; }).filter(Boolean); }
+function runPwAbility(pIdx, bfIdx, abIdx) {
+  const p = arena.players.at(pIdx), c = p && p.bf.at(bfIdx); if (!c || !c.isPw || c.pwUsed) return;
+  const ab = parsePwAbilities(c.oracle).at(abIdx); if (!ab || (c.loyalty + ab.delta) !== Math.abs(c.loyalty + ab.delta)) return alert('Not enough loyalty!');
+  c.loyalty += ab.delta; c.pwUsed = true; arena.pwMenu = null; const eff = ab.text.toLowerCase();
+  if (/draw three/.test(eff)) drawArenaCards(pIdx, 3);
+  else if (/draw a card|draw two/.test(eff)) drawArenaCards(pIdx, /two/.test(eff) ? 2 : 1);
+  else if (/token/.test(eff)) createArenaToken(pIdx, 'Illusion', 2, 2, '');
+  else if (/damage/.test(eff)) { const opp = arena.players.findIndex(function(pl, i) { return i !== pIdx && !pl.dead && !isTeammate(pIdx, i); }); if (opp !== -1) dealPlayerDamage(opp, 3, c.name); }
+  arenaLog('✨ ' + c.name + ' (' + (ab.delta > 0 ? '+' + ab.delta : ab.delta) + ') resolves.'); runStateBasedActions(); if (typeof renderArenaBoard === 'function') renderArenaBoard();
+}
+function activateBattlefieldCard(pIdx, bfIdx) {
+  const p = arena.players.at(pIdx), c = p && p.bf.at(bfIdx); if (!c) return 'Invalid card.';
+  if (c.isPw) {
+    if (c.pwUsed) return c.name + ' already used loyalty this turn.';
+    const abs = parsePwAbilities(c.oracle); if (abs.length) { arena.pwMenu = { pIdx: pIdx, bfIdx: bfIdx, card: c, abs: abs }; return ''; }
+    c.pwUsed = true; c.loyalty++; drawArenaCards(pIdx, 1); arenaLog('✨ ' + c.name + ' (+1) draws 1.'); return '';
+  }
+  if (c.isEquip) {
+    const eqM = c.oracle.match(/equip\s*\{(\d+)\}/i), eqCost = eqM ? parseInt(eqM.at(1), 10) : 1;
+    if (!canPayMana(pIdx, '{' + eqCost + '}', eqCost)) return 'Need ' + eqCost + ' mana to Equip.';
+    if (!p.bf.some(function(x) { return x.isCreature; })) return 'No creature to equip.';
+    arena.pendingTarget = { srcPIdx: pIdx, card: c, kind: 'equip', eqCost: eqCost }; return '';
+  }
+  const abMatch = c.oracle.match(/^([^\n:]+):\s*([^\n]+)/m); if (!abMatch) return 'No activated ability.';
+  const costStr = abMatch.at(1).toLowerCase(), effStr = abMatch.at(2).toLowerCase(), needsTap = costStr.includes('{t}');
+  if (needsTap && c.tapped) return c.name + ' is already tapped.';
+  if (needsTap && c.isCreature && c.sick) return c.name + ' has summoning sickness.';
+  const manaM = costStr.match(/\{(\d+)\}/), manaCost = manaM ? parseInt(manaM.at(1), 10) : 0;
+  if (!canPayMana(pIdx, '{' + manaCost + '}', manaCost)) return 'Need ' + manaCost + ' mana.';
+  if (costStr.includes('sacrifice')) { p.bf.splice(bfIdx, 1); sendToGy(pIdx, c); } else if (needsTap) c.tapped = true;
+  if (manaCost) payManaCost(pIdx, '{' + manaCost + '}', manaCost);
+  if (!p.manaPool) p.manaPool = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
+  if (/add \{c\}\{c\}|two mana/.test(effStr)) p.manaPool.C += 2;
+  else if (/add \{([wubrgc])\}/i.test(effStr)) { const col = effStr.match(/add \{([wubrgc])\}/i).at(1).toUpperCase(); p.manaPool[col] = (p.manaPool[col] || 0) + 1; }
+  else if (/add one mana of any color/.test(effStr)) p.manaPool.U += 1;
+  else if (/draw a card/.test(effStr)) drawArenaCards(pIdx, 1);
+  else if (/create a 1\/1/.test(effStr)) createArenaToken(pIdx, 'Soldier', 1, 1, '');
+  else if (/gain \d+ life/.test(effStr)) p.life += 3;
+  arenaLog('⚡ ' + p.name + ' activates ' + c.name + '.'); runStateBasedActions(); return '';
+}
 async function hydrateAiArt() {
   const names = new Set();
   arena.players.forEach(function(p) { if (p.cmd && !p.cmd.img) names.add(p.cmd.name); p.lib.concat(p.hand, p.bf).forEach(function(c) { if (!c.img && !c.art && !c.name.startsWith('Basic Land (')) names.add(c.name); }); });
