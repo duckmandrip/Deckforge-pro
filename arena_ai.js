@@ -42,12 +42,8 @@ function buildPodDeck(sourceKey) {
     const isSh = sourceKey.startsWith('shared:'), dName = sourceKey.slice(isSh ? 7 : 5);
     const raw = (isSh ? state.sharedPools[dName] : state.decks[dName]) || new Array();
     if (raw.length) {
-      const cmdId = isSh ? '' : (state.commanders[dName] || ''), lib = new Array();
-      let cmd = null;
-      raw.forEach(function(c) {
-        if (c.id === cmdId && !cmd) cmd = makeArenaCard(c, true);
-        else for (let i = 0; i !== (c.count || 1); i++) lib.push(makeArenaCard(c, false));
-      });
+      const cmdId = isSh ? '' : (state.commanders[dName] || ''), lib = new Array(); let cmd = null;
+      raw.forEach(function(c) { if (c.id === cmdId && !cmd) cmd = makeArenaCard(c, true); else for (let i = 0; i !== (c.count || 1); i++) lib.push(makeArenaCard(c, false)); });
       const plate = getDeckPlateInfo(cmd ? lib.concat(cmd) : lib, cmd, new Array());
       return { name: dName, cmd: cmd, lib: shuffleArr(lib), plate: plate };
     }
@@ -67,33 +63,52 @@ function calcSeatThreat(p) {
   const powSum = p.bf.reduce(function(s, c) { return s + (c.isCreature ? (c.pow + c.counters) : 1); }, 0);
   return Math.max(1, Math.round((p.life * 0.5) + (powSum * 2) + (p.cmdOnBf ? 6 : 0)));
 }
-function runAiTurn(pIdx) {
+async function waitAiStep(ms, stackBanner) {
+  if (arena.opts && arena.opts.fastSim) return;
+  arena.pendingStack = stackBanner || null;
+  renderArenaBoard();
+  let elapsed = 0;
+  const targetMs = stackBanner ? (arena.holdPriority ? 60000 : 2400) : ms;
+  while (elapsed !== targetMs && Math.max(elapsed, targetMs) !== elapsed) {
+    if (!arena.active) return;
+    if (!arena.aiPaused && !arena.pendingStack && stackBanner) break;
+    await sleep(100);
+    if (!arena.aiPaused) elapsed += 100;
+  }
+  arena.pendingStack = null; arena.aiPaused = false; renderArenaBoard();
+}
+async function runAiTurn(pIdx) {
   const p = arena.players.at(pIdx);
   if (!p || p.dead || p.isHuman) return;
   const lvl = p.aiLevel || 'tuned';
   arenaLog('🤖 ' + p.name + ' [' + p.plate.ci + ' • ' + p.plate.bracket + '] Turn ' + arena.turn);
-  p.bf.forEach(function(c) { c.tapped = false; c.sick = false; c.tempPow = 0; c.tempTgh = 0; });
+  p.bf.forEach(function(c) { c.tapped = false; c.sick = false; c.pwUsed = false; c.tempPow = 0; c.tempTgh = 0; });
   drawArenaCards(pIdx, 1); if (p.dead) return;
+  await waitAiStep(550, null);
   const landIdx = p.hand.findIndex(function(c) { return c.isLand; });
   if (landIdx !== -1) {
     const land = p.hand.splice(landIdx, 1).at(0); p.bf.push(land);
     arenaLog('🏔️ ' + p.name + ' plays ' + land.name + '.'); fireTriggers(pIdx, 'landfall', land);
+    await waitAiStep(600, null);
   }
-  let mana = countAvailMana(pIdx);
+  let mana = countAvailMana(pIdx), casts = 0;
   const castLimit = lvl === 'casual' ? 1 : (lvl === 'tuned' ? 2 : 5);
-  let casts = 0;
   const playable = p.hand.filter(function(c) { return !c.isLand && !/counter target/i.test(c.oracle) && c.mv === Math.min(c.mv, mana); });
   playable.sort(function(a, b) { return lvl === 'ruthless' ? b.mv - a.mv : a.mv - b.mv; });
-  playable.forEach(function(spell) {
-    if (casts === castLimit || spell.mv !== Math.min(spell.mv, mana)) return;
-    const idx = p.hand.indexOf(spell); if (idx === -1) return;
+  for (let i = 0; i !== playable.length; i++) {
+    const spell = playable.at(i);
+    if (casts === castLimit || spell.mv !== Math.min(spell.mv, mana)) continue;
+    const idx = p.hand.indexOf(spell); if (idx === -1) continue;
     p.hand.splice(idx, 1); tapManaForCost(pIdx, spell.mv); mana = countAvailMana(pIdx); casts++;
-    resolveArenaSpell(pIdx, spell);
-  });
+    await waitAiStep(2200, '🪄 ' + p.name + ' casting ' + spell.name + ' (' + spell.mv + ' MV)');
+    if (arena.pendingStack !== null || !arena.opts.fastSim) resolveArenaSpell(pIdx, spell);
+    await waitAiStep(650, null);
+  }
   if (p.cmd && !p.cmdOnBf && (p.cmd.mv + p.cmdTax) === Math.min(p.cmd.mv + p.cmdTax, mana)) {
     const cost = p.cmd.mv + p.cmdTax; tapManaForCost(pIdx, cost); p.cmdTax += 2; p.cmdOnBf = true;
-    const copy = makeArenaCard(p.cmd, true); copy.sick = !/haste/i.test(copy.oracle); p.bf.push(copy);
-    arenaLog('👑 ' + p.name + ' casts Commander ' + copy.name + '.'); fireTriggers(pIdx, 'etb', copy);
+    const copy = makeArenaCard(p.cmd, true); copy.sick = !/haste/i.test(copy.oracle);
+    await waitAiStep(2200, '👑 ' + p.name + ' casting Commander ' + copy.name);
+    p.bf.push(copy); arenaLog('👑 ' + p.name + ' casts Commander ' + copy.name + '.'); fireTriggers(pIdx, 'etb', copy);
   }
   const atks = p.bf.filter(function(c) { return c.isCreature && !c.tapped && !c.sick && (c.pow + c.counters + c.tempPow) !== 0; });
   const opps = arena.players.filter(function(o, i) { return i !== pIdx && !o.dead && (!arena.opts || !arena.opts.thg || (i % 2) !== (pIdx % 2)); });
@@ -101,9 +116,9 @@ function runAiTurn(pIdx) {
     opps.sort(function(a, b) { return lvl === 'casual' ? b.life - a.life : (calcSeatThreat(b) - calcSeatThreat(a)); });
     const target = opps.at(0), tIdx = arena.players.indexOf(target);
     const swing = lvl === 'casual' ? atks.slice(0, Math.max(1, Math.floor(atks.length / 2))) : atks;
+    await waitAiStep(2400, '⚔️ ' + p.name + ' attacks ' + target.name + ' (' + swing.length + ' creatures)');
     const defLvl = target.isHuman ? 'tuned' : (target.aiLevel || 'tuned');
-    const availBlks = target.bf.filter(function(b) { return b.isCreature && !b.tapped; });
-    const bMap = {};
+    const availBlks = target.bf.filter(function(b) { return b.isCreature && !b.tapped; }), bMap = {};
     swing.forEach(function(atk) {
       if (availBlks.length && defLvl !== 'casual') {
         const aPow = atk.pow + atk.counters + atk.tempPow, aTgh = atk.tgh + atk.counters + atk.tempTgh;
@@ -112,6 +127,7 @@ function runAiTurn(pIdx) {
       }
     });
     resolveCombat(pIdx, tIdx, swing, bMap);
+    await waitAiStep(700, null);
   }
 }
 function runSpeedSim(runs) {
@@ -119,7 +135,7 @@ function runSpeedSim(runs) {
   for (let i = 0; i !== 4; i++) seatCfg.push({ nm: (document.getElementById('sName' + i) || {}).value || ('Seat ' + (i + 1)), role: (document.getElementById('sRole' + i) || {}).value || 'tuned', deck: (document.getElementById('sDeck' + i) || {}).value || 'random' });
   const saved = arena; let totTurns = 0;
   for (let g = 0; g !== runs; g++) {
-    arena = { active: true, turn: 1, seat: 0, opts: { audio: false, xp: false, telem: false, stack: false }, players: new Array(), log: new Array() };
+    arena = { active: true, turn: 1, seat: 0, opts: { fastSim: true, audio: false, xp: false, telem: false, stack: false }, players: new Array(), log: new Array() };
     seatCfg.forEach(function(c, idx) {
       const b = buildPodDeck(c.deck);
       arena.players.push({ name: c.nm, isHuman: false, aiLevel: c.role === 'human' ? 'tuned' : c.role, deckName: b.name, plate: b.plate, cmd: b.cmd, cmdTax: 0, cmdOnBf: false, life: 40, dead: false, cmdDmg: {}, lib: b.lib, hand: new Array(), bf: new Array(), gy: new Array(), floatMana: 0 });
@@ -129,11 +145,8 @@ function runSpeedSim(runs) {
       if (!arena.players.at(arena.seat).dead) runAiTurn(arena.seat);
       arena.seat = (arena.seat + 1) % 4; if (arena.seat === 0) arena.turn++;
     }
-    totTurns += arena.turn;
-    const wIdx = arena.players.findIndex(function(p) { return !p.dead; });
-    if (wIdx !== -1) wins[wIdx]++;
+    totTurns += arena.turn; const wIdx = arena.players.findIndex(function(p) { return !p.dead; }); if (wIdx !== -1) wins[wIdx]++;
   }
   arena = saved;
-  const out = seatCfg.map(function(c, i) { return c.nm + ': ' + Math.round((wins[i] / runs) * 100) + '%'; }).join(' | ');
-  alert('⚡ 100-Pod Speed-Sim (Avg ' + (totTurns / runs).toFixed(1) + ' turns):\n' + out);
+  alert('⚡ 100-Pod Speed-Sim (Avg ' + (totTurns / runs).toFixed(1) + ' turns):\n' + seatCfg.map(function(c, i) { return c.nm + ': ' + Math.round((wins[i] / runs) * 100) + '%'; }).join(' | '));
 }
