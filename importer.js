@@ -20,13 +20,19 @@ function parseCsvRows(text, sep) {
   row.push(cur.trim()); if (row.some(Boolean)) rows.push(row);
   return rows;
 }
-async function readFileUniversal(file) {
-  if (file.text) { try { const t = await file.text(); if (t && t.trim()) return t; } catch (e) {} }
-  try { const t2 = await new Response(file).text(); if (t2 && t2.trim()) return t2; } catch (e) {}
+function readFileImmediate(file) {
   return new Promise(function(res, rej) {
     const r = new FileReader();
-    r.onload = function() { res(String(r.result || '')); };
-    r.onerror = function() { rej(new Error('Storage blocked — move CSV to Downloads first')); };
+    r.onload = function() {
+      const txt = String(r.result || '');
+      if (txt.trim()) return res(txt);
+      if (file.text) file.text().then(res).catch(rej);
+      else rej(new Error('File returned 0 bytes'));
+    };
+    r.onerror = function() {
+      if (file.text) file.text().then(res).catch(function() { rej(new Error('Android blocked file URI — paste text or move CSV to Downloads')); });
+      else rej(new Error('Android blocked file URI'));
+    };
     r.readAsText(file);
   });
 }
@@ -35,12 +41,16 @@ async function handleCsvFile(inputEl, target) {
   if (!file) { setImpStatus(target, 'No file selected.'); return; }
   setImpStatus(target, 'Reading ' + file.name + ' (' + Math.round(file.size / 1024) + ' KB)...');
   try {
-    const text = await readFileUniversal(file);
-    if (!text || !text.trim()) { setImpStatus(target, 'Empty file (0B). Move CSV to Downloads folder first.'); return; }
+    const text = await readFileImmediate(file);
+    if (inputEl) inputEl.value = '';
+    if (!text || !text.trim()) { setImpStatus(target, 'File empty (0B). Move CSV to Downloads folder first.'); return; }
     const box = document.getElementById(target === 'decks' ? 'deckImpTxt' : 'colImpTxt');
     if (box) box.value = text;
     await processImportString(text, target);
-  } catch (err) { setImpStatus(target, 'Read failed: ' + err.message); }
+  } catch (err) {
+    if (inputEl) inputEl.value = '';
+    setImpStatus(target, 'Read failed: ' + err.message);
+  }
 }
 document.addEventListener('DOMContentLoaded', function() {
   const cIn = document.getElementById('colFileIn'), dIn = document.getElementById('deckFileIn');
