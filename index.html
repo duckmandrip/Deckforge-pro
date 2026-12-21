@@ -2,7 +2,7 @@
 <html>
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>DeckForge V5</title>
+  <title>DeckForge V6</title>
   <style>
     * { box-sizing: border-box; }
     body { font-family: system-ui, sans-serif; background: #121216; color: #f4f4f6; margin: 0; padding: 12px 12px 72px; }
@@ -23,7 +23,11 @@
     .btns { display: flex; gap: 4px; margin-top: 6px; }
     .btns button { flex: 1; padding: 5px 0; font-size: 11px; border-radius: 6px; }
     .panel { background: #1c1c24; border-radius: 12px; padding: 12px; border: 1px solid #282834; }
-    .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #282834; font-size: 13px; gap: 6px; }
+    .cmd-banner { position: relative; border-radius: 10px; overflow: hidden; margin-bottom: 10px; border: 1px solid #f59e0b; height: 92px; display: flex; align-items: flex-end; }
+    .cmd-banner img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.45; }
+    .cmd-info { position: relative; z-index: 1; padding: 8px 10px; background: linear-gradient(transparent, rgba(18,18,22,0.95)); width: 100%; }
+    .grp-hdr { font-size: 11px; font-weight: bold; color: #a78bfa; text-transform: uppercase; letter-spacing: 0.5px; background: #121216; padding: 5px 8px; border-radius: 6px; margin: 8px 0 4px; }
+    .row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid #282834; font-size: 13px; gap: 6px; }
     .sub-pill { background: #121216; padding: 8px; border-radius: 8px; margin-bottom: 10px; font-size: 12px; color: #9ca3af; }
     .nav { position: fixed; bottom: 0; left: 0; right: 0; background: #18181f; border-top: 1px solid #282834; display: flex; padding: 6px; }
     .nav button { flex: 1; background: transparent; color: #71717a; font-size: 12px; padding: 8px 0; border-radius: 8px; }
@@ -32,7 +36,7 @@
   </style>
 </head>
 <body>
-  <h3 style="margin:0 0 12px;">DeckForge <span style="color:#8b5cf6">V5</span></h3>
+  <h3 style="margin:0 0 12px;">DeckForge <span style="color:#8b5cf6">V6</span></h3>
 
   <div id="tab1">
     <form class="bar" onsubmit="doSearch(event)">
@@ -175,7 +179,18 @@
         <input id="newDeckName" placeholder="New deck name..." />
         <button style="background:#10b981;" onclick="addContainer('decks','newDeckName')">+ Deck</button>
       </div>
-      <div style="margin-bottom:10px; font-weight:bold;">Active Deck: <span id="dCount">0</span> Cards • <span id="dTotal" style="color:#10b981">$0.00</span></div>
+
+      <div id="cmdShowcase" class="hide"></div>
+
+      <div class="bar" style="align-items:center;">
+        <div style="flex:1;font-weight:bold;font-size:13px;">Deck: <span id="dCount">0</span> • <span id="dTotal" style="color:#10b981">$0.00</span></div>
+        <select id="deckGroup" style="flex:0 0 135px;padding:6px 8px;font-size:12px;" onchange="saveAndRender()">
+          <option value="type">Group: Type</option>
+          <option value="cmc">Group: Mana Value</option>
+          <option value="color">Group: Color</option>
+          <option value="price">Sort: Price High</option>
+        </select>
+      </div>
       <div id="dList"></div>
     </div>
   </div>
@@ -203,7 +218,7 @@
     <button id="n3" onclick="showTab(3)">Collection</button>
   </nav>
 
-  <script src="core.js?v=5"></script>
-  <script src="filters.js?v=5"></script>
+  <script src="core.js?v=6"></script>
+  <script src="filters.js?v=6"></script>
 </body>
 </html>
