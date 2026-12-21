@@ -39,6 +39,10 @@
     .pod-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
     .seat { background: #121216; border: 1px solid #2e2e3a; border-radius: 10px; padding: 8px; font-size: 11px; }
     .seat.turn { border-color: #10b981; }
+    .perm { display: flex; justify-content: space-between; align-items: center; background: #1c1c24; padding: 4px 6px; border-radius: 6px; margin-top: 4px; font-size: 11px; }
+    .ctr-btn { background: #282834; padding: 2px 7px; font-size: 11px; border-radius: 4px; margin-left: 3px; }
+    .rbox { background: #121216; border: 1px solid #2e2e3a; border-radius: 10px; padding: 10px; margin-bottom: 10px; font-size: 12px; }
+    .chk { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: #d1d5db; }
     .nav { position: fixed; bottom: 0; left: 0; right: 0; background: #18181f; border-top: 1px solid #282834; display: flex; padding: 6px; z-index: 10; }
     .nav button { flex: 1; background: transparent; color: #71717a; font-size: 11px; padding: 6px 0; border-radius: 8px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
     .nav button.on { color: #a78bfa; background: rgba(139,92,246,0.12); }
@@ -97,6 +101,31 @@
 
   <div id="p5" class="hide">
     <div class="panel">
+      <div class="rbox">
+        <div class="sbar" style="margin-bottom:6px;">
+          <b style="flex:1;align-self:center;">Pre-Game Rules</b>
+          <button style="padding:4px 10px;font-size:11px;background:#282834;" id="ruleTabBtn" onclick="toggleRuleUI()">Switch to Advanced</button>
+        </div>
+        <div id="simpleRules">
+          <select id="presetSel" style="width:100%;" onchange="applyPreset()">
+            <option value="standard">Simple: Standard / Commander Rules</option>
+            <option value="blitz">Simple: Fast Blitz (20 HP, 2 Lands/Turn, All Haste)</option>
+            <option value="giant">Simple: High Life Pod (60 HP, 15 Poison, +1 Draw)</option>
+          </select>
+        </div>
+        <div id="advRules" class="hide">
+          <div class="sbar">
+            <select id="rLife"><option value="40">Start: 40 HP</option><option value="20">Start: 20 HP</option><option value="30">Start: 30 HP</option><option value="60">Start: 60 HP</option></select>
+            <select id="rPoison"><option value="10">Poison: 10</option><option value="15">Poison: 15</option><option value="999">Poison: Off</option></select>
+            <select id="rLands"><option value="1">1 Land/Turn</option><option value="2">2 Lands/Turn</option><option value="99">Unlimited Lands</option></select>
+          </div>
+          <label class="chk"><input type="checkbox" id="rTrig" checked /> Enable Auto Ability Triggers (ETB / Upkeep / Keywords)</label>
+          <label class="chk"><input type="checkbox" id="rSick" checked /> Enforce Summoning Sickness</label>
+          <label class="chk"><input type="checkbox" id="rDraw" /> Extra Upkeep Draw (+1 Card per Turn)</label>
+          <label class="chk"><input type="checkbox" id="rDouble" /> Double Spell & Trigger Damage</label>
+        </div>
+      </div>
+
       <div class="sbar">
         <select id="modeSel" onchange="toggleMode()">
           <option value="cpu">Pod Mode: Up to 4 CPUs</option>
