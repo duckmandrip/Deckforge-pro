@@ -2,12 +2,12 @@
 <html>
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>DeckForge V1</title>
+  <title>DeckForge V2</title>
   <style>
     * { box-sizing: border-box; }
-    body { font-family: system-ui, sans-serif; background: #121216; color: #f4f4f6; margin: 0; padding: 12px 12px 70px; }
-    .bar { display: flex; gap: 8px; margin-bottom: 12px; }
-    input { flex: 1; background: #1c1c24; color: #fff; border: 1px solid #2e2e3a; border-radius: 10px; padding: 10px; font-size: 15px; }
+    body { font-family: system-ui, sans-serif; background: #121216; color: #f4f4f6; margin: 0; padding: 12px 12px 72px; }
+    .bar { display: flex; gap: 6px; margin-bottom: 10px; }
+    input, select { flex: 1; background: #1c1c24; color: #fff; border: 1px solid #2e2e3a; border-radius: 10px; padding: 10px; font-size: 14px; min-width: 0; }
     button { background: #8b5cf6; color: #fff; border: none; border-radius: 10px; padding: 10px 14px; font-weight: bold; cursor: pointer; }
     .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
     .card { background: #1c1c24; border-radius: 10px; padding: 6px; border: 1px solid #282834; text-align: center; }
@@ -18,6 +18,7 @@
     .btns button { flex: 1; padding: 5px 0; font-size: 11px; border-radius: 6px; }
     .panel { background: #1c1c24; border-radius: 12px; padding: 12px; border: 1px solid #282834; }
     .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #282834; font-size: 13px; }
+    .sub-pill { background: #121216; padding: 8px; border-radius: 8px; margin-bottom: 10px; font-size: 12px; color: #9ca3af; }
     .nav { position: fixed; bottom: 0; left: 0; right: 0; background: #18181f; border-top: 1px solid #282834; display: flex; padding: 6px; }
     .nav button { flex: 1; background: transparent; color: #71717a; font-size: 12px; padding: 8px 0; border-radius: 8px; }
     .nav button.on { color: #a78bfa; background: rgba(139,92,246,0.15); }
@@ -25,7 +26,7 @@
   </style>
 </head>
 <body>
-  <h3 style="margin:0 0 12px;">DeckForge <span style="color:#8b5cf6">V1</span></h3>
+  <h3 style="margin:0 0 12px;">DeckForge <span style="color:#8b5cf6">V2</span></h3>
 
   <div id="tab1">
     <form class="bar" onsubmit="doSearch(event)">
@@ -38,28 +39,48 @@
 
   <div id="tab2" class="hide">
     <div class="panel">
-      <div style="margin-bottom:10px; font-weight:bold;">Deck: <span id="dCount">0</span> Cards • <span id="dTotal" style="color:#10b981">$0.00</span></div>
+      <div class="bar">
+        <select id="deckSel" onchange="switchItem('decks', this.value)"></select>
+        <button style="background:#ef4444;padding:10px 12px;" onclick="delContainer('decks')">Del</button>
+      </div>
+      <div class="bar">
+        <input id="newDeckName" placeholder="New deck name..." />
+        <button style="background:#10b981;" onclick="addContainer('decks','newDeckName')">+ Deck</button>
+      </div>
+      <div style="margin-bottom:10px; font-weight:bold;">Active Deck: <span id="dCount">0</span> Cards • <span id="dTotal" style="color:#10b981">$0.00</span></div>
       <div id="dList"></div>
     </div>
   </div>
 
   <div id="tab3" class="hide">
     <div class="panel">
-      <div style="margin-bottom:10px; font-weight:bold;">Binder: <span id="cCount">0</span> Cards • <span id="cTotal" style="color:#10b981">$0.00</span></div>
+      <div class="bar">
+        <select id="folderSel" onchange="switchItem('folders', this.value)"></select>
+        <button style="background:#ef4444;padding:10px 12px;" onclick="delContainer('folders')">Del</button>
+      </div>
+      <div class="bar">
+        <input id="newFolderName" placeholder="New folder name..." />
+        <button style="background:#10b981;" onclick="addContainer('folders','newFolderName')">+ Folder</button>
+      </div>
+      <div class="sub-pill">All Folders Combined: <b id="allCount" style="color:#fff">0</b> Cards • <b id="allTotal" style="color:#10b981">$0.00</b></div>
+      <div style="margin-bottom:10px; font-weight:bold;">This Folder: <span id="cCount">0</span> Cards • <span id="cTotal" style="color:#10b981">$0.00</span></div>
       <div id="cList"></div>
     </div>
   </div>
 
   <nav class="nav">
     <button id="n1" class="on" onclick="showTab(1)">Search</button>
-    <button id="n2" onclick="showTab(2)">Deck</button>
-    <button id="n3" onclick="showTab(3)">Binder</button>
+    <button id="n2" onclick="showTab(2)">Decks</button>
+    <button id="n3" onclick="showTab(3)">Collection</button>
   </nav>
-
   <script>
     const API_BASE = 'https://' + 'api.' + 'scryfall.com';
-    let deck = JSON.parse(localStorage.getItem('v1_d') || '[]');
-    let binder = JSON.parse(localStorage.getItem('v1_b') || '[]');
+    let state = JSON.parse(localStorage.getItem('df_v2') || 'null');
+    if (!state) {
+      const oldD = JSON.parse(localStorage.getItem('v1_d') || '[]');
+      const oldB = JSON.parse(localStorage.getItem('v1_b') || '[]');
+      state = { curDeck: 'Main Deck', decks: { 'Main Deck': oldD }, curFolder: 'Main Binder', folders: { 'Main Binder': oldB } };
+    }
     let found = new Array();
 
     function showTab(num) {
@@ -69,28 +90,46 @@
       });
     }
 
+    function switchItem(type, name) {
+      if (type === 'decks') state.curDeck = name;
+      else state.curFolder = name;
+      saveAndRender();
+    }
+
+    function addContainer(type, inputId) {
+      const inp = document.getElementById(inputId), name = inp.value.trim();
+      if (!name) return;
+      if (!state[type][name]) state[type][name] = new Array();
+      if (type === 'decks') state.curDeck = name;
+      else state.curFolder = name;
+      inp.value = '';
+      saveAndRender();
+    }
+
+    function delContainer(type) {
+      const keys = Object.keys(state[type]);
+      if (keys.length <= 1) return alert('You must keep at least one list.');
+      const cur = (type === 'decks') ? state.curDeck : state.curFolder;
+      if (!confirm('Delete "' + cur + '"?')) return;
+      delete state[type][cur];
+      const next = Object.keys(state[type]).at(0);
+      if (type === 'decks') state.curDeck = next;
+      else state.curFolder = next;
+      saveAndRender();
+    }
+
     async function doSearch(e) {
       e.preventDefault();
       const query = document.getElementById('q').value.trim();
-      const st = document.getElementById('status');
-      const btn = document.getElementById('sbtn');
+      const st = document.getElementById('status'), btn = document.getElementById('sbtn');
       if (!query) return;
-
-      st.textContent = '';
-      btn.textContent = '...';
+      st.textContent = ''; btn.textContent = '...';
       try {
         const res = await fetch(API_BASE + '/cards/search?q=' + encodeURIComponent(query));
         const data = await res.json();
-        if (!res.ok) {
-          st.textContent = data.details || 'No cards found.';
-          found = new Array();
-        } else {
-          found = (data.data || new Array()).slice(0, 12);
-        }
-      } catch (err) {
-        st.textContent = 'Connection error: ' + err.message;
-        found = new Array();
-      }
+        if (!res.ok) { st.textContent = data.details || 'No cards found.'; found = new Array(); }
+        else found = (data.data || new Array()).slice(0, 12);
+      } catch (err) { st.textContent = 'Connection error: ' + err.message; found = new Array(); }
       btn.textContent = 'Search';
       renderSearch();
     }
@@ -99,36 +138,53 @@
       document.getElementById('results').innerHTML = found.map((c, idx) => {
         const img = (c.image_uris && c.image_uris.small) || (c.card_faces && c.card_faces.at(0).image_uris.small) || '';
         const price = (c.prices && c.prices.usd) || '0.00';
-        return `<div class="card"><img src="${img}"/><div class="name">${c.name}</div><div class="price">$${price}</div><div class="btns"><button style="background:#10b981" onclick="addCard('deck',${idx})">+Deck</button><button onclick="addCard('binder',${idx})">+Binder</button></div></div>`;
+        return `<div class="card"><img src="${img}"/><div class="name">${c.name}</div><div class="price">$${price}</div><div class="btns"><button style="background:#10b981" onclick="addCard('decks',${idx})">+Deck</button><button onclick="addCard('folders',${idx})">+Folder</button></div></div>`;
       }).join('');
     }
 
-    function addCard(target, idx) {
+    function addCard(type, idx) {
       const card = found.at(idx);
-      const list = (target === 'deck') ? deck : binder;
+      const list = (type === 'decks') ? state.decks[state.curDeck] : state.folders[state.curFolder];
       const existing = list.find(x => x.id === card.id);
       if (existing) existing.count += 1;
       else list.push({ id: card.id, name: card.name, price: parseFloat((card.prices && card.prices.usd) || 0), count: 1 });
       saveAndRender();
     }
 
-    function removeCard(target, id) {
-      if (target === 'deck') deck = deck.map(x => x.id === id ? { ...x, count: x.count - 1 } : x).filter(x => x.count > 0);
-      else binder = binder.map(x => x.id === id ? { ...x, count: x.count - 1 } : x).filter(x => x.count > 0);
+    function modCard(type, id, delta) {
+      const key = (type === 'decks') ? state.curDeck : state.curFolder;
+      state[type][key] = state[type][key].map(x => x.id === id ? { ...x, count: x.count + delta } : x).filter(x => x.count > 0);
       saveAndRender();
     }
 
+    function fillDropdown(selId, obj, active) {
+      const sel = document.getElementById(selId); sel.length = 0;
+      Object.keys(obj).forEach(k => {
+        const opt = new Option(k, k);
+        if (k === active) opt.selected = true;
+        sel.add(opt);
+      });
+    }
+
     function saveAndRender() {
-      localStorage.setItem('v1_d', JSON.stringify(deck));
-      localStorage.setItem('v1_b', JSON.stringify(binder));
+      localStorage.setItem('df_v2', JSON.stringify(state));
+      fillDropdown('deckSel', state.decks, state.curDeck);
+      fillDropdown('folderSel', state.folders, state.curFolder);
 
-      document.getElementById('dCount').textContent = deck.reduce((s, x) => s + x.count, 0);
-      document.getElementById('dTotal').textContent = '$' + deck.reduce((s, x) => s + (x.price * x.count), 0).toFixed(2);
-      document.getElementById('dList').innerHTML = deck.length ? deck.map(x => `<div class="row"><span>${x.count}x ${x.name} ($${(x.price * x.count).toFixed(2)})</span><button style="background:#ef4444;padding:4px 10px" onclick="removeCard('deck','${x.id}')">-</button></div>`).join('') : '<div style="color:#71717a">No cards in deck yet.</div>';
+      const dList = state.decks[state.curDeck] || new Array();
+      document.getElementById('dCount').textContent = dList.reduce((s, x) => s + x.count, 0);
+      document.getElementById('dTotal').textContent = '$' + dList.reduce((s, x) => s + (x.price * x.count), 0).toFixed(2);
+      document.getElementById('dList').innerHTML = dList.length ? dList.map(x => `<div class="row"><span>${x.count}x ${x.name} ($${(x.price * x.count).toFixed(2)})</span><div><button style="background:#282834;padding:4px 9px;margin-right:4px" onclick="modCard('decks','${x.id}',-1)">-</button><button style="background:#282834;padding:4px 9px" onclick="modCard('decks','${x.id}',1)">+</button></div></div>`).join('') : '<div style="color:#71717a">Empty deck.</div>';
 
-      document.getElementById('cCount').textContent = binder.reduce((s, x) => s + x.count, 0);
-      document.getElementById('cTotal').textContent = '$' + binder.reduce((s, x) => s + (x.price * x.count), 0).toFixed(2);
-      document.getElementById('cList').innerHTML = binder.length ? binder.map(x => `<div class="row"><span>${x.count}x ${x.name} ($${(x.price * x.count).toFixed(2)})</span><button style="background:#ef4444;padding:4px 10px" onclick="removeCard('binder','${x.id}')">-</button></div>`).join('') : '<div style="color:#71717a">No cards in binder yet.</div>';
+      const fList = state.folders[state.curFolder] || new Array();
+      document.getElementById('cCount').textContent = fList.reduce((s, x) => s + x.count, 0);
+      document.getElementById('cTotal').textContent = '$' + fList.reduce((s, x) => s + (x.price * x.count), 0).toFixed(2);
+      document.getElementById('cList').innerHTML = fList.length ? fList.map(x => `<div class="row"><span>${x.count}x ${x.name} ($${(x.price * x.count).toFixed(2)})</span><div><button style="background:#282834;padding:4px 9px;margin-right:4px" onclick="modCard('folders','${x.id}',-1)">-</button><button style="background:#282834;padding:4px 9px" onclick="modCard('folders','${x.id}',1)">+</button></div></div>`).join('') : '<div style="color:#71717a">Empty folder.</div>';
+
+      let grandCnt = 0, grandVal = 0;
+      Object.values(state.folders).forEach(arr => arr.forEach(x => { grandCnt += x.count; grandVal += x.price * x.count; }));
+      document.getElementById('allCount').textContent = grandCnt;
+      document.getElementById('allTotal').textContent = '$' + grandVal.toFixed(2);
     }
 
     saveAndRender();
