@@ -2,16 +2,21 @@
 <html>
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>DeckForge V3</title>
+  <title>DeckForge V4</title>
   <style>
     * { box-sizing: border-box; }
     body { font-family: system-ui, sans-serif; background: #121216; color: #f4f4f6; margin: 0; padding: 12px 12px 72px; }
     .bar { display: flex; gap: 6px; margin-bottom: 10px; }
     input, select { flex: 1; background: #1c1c24; color: #fff; border: 1px solid #2e2e3a; border-radius: 10px; padding: 10px; font-size: 14px; min-width: 0; }
     button { background: #8b5cf6; color: #fff; border: none; border-radius: 10px; padding: 10px 14px; font-weight: bold; cursor: pointer; }
+    .fbox { background: #1c1c24; border: 1px solid #2e2e3a; border-radius: 12px; padding: 10px; margin-bottom: 10px; }
+    .cchips { display: flex; gap: 6px; margin-bottom: 8px; }
+    .cchip { flex: 1; background: #121216; border: 1px solid #2e2e3a; color: #9ca3af; padding: 7px 0; border-radius: 8px; font-size: 12px; }
+    .cchip.on { background: #8b5cf6; border-color: #a78bfa; color: #fff; }
     .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .card { background: #1c1c24; border-radius: 10px; padding: 6px; border: 1px solid #282834; text-align: center; }
+    .card { position: relative; background: #1c1c24; border-radius: 10px; padding: 6px; border: 1px solid #282834; text-align: center; }
     .card img { width: 100%; border-radius: 6px; display: block; }
+    .own-tag { position: absolute; top: 10px; right: 10px; background: rgba(16,185,129,0.92); color: #fff; font-size: 9px; font-weight: bold; padding: 2px 5px; border-radius: 4px; }
     .name { font-size: 11px; font-weight: bold; margin: 4px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .price { font-size: 11px; color: #10b981; font-weight: bold; }
     .btns { display: flex; gap: 4px; margin-top: 6px; }
@@ -26,13 +31,63 @@
   </style>
 </head>
 <body>
-  <h3 style="margin:0 0 12px;">DeckForge <span style="color:#8b5cf6">V3</span></h3>
+  <h3 style="margin:0 0 12px;">DeckForge <span style="color:#8b5cf6">V4</span></h3>
 
   <div id="tab1">
     <form class="bar" onsubmit="doSearch(event)">
-      <input id="q" placeholder="Search cards (e.g. Sol Ring)..." />
-      <button id="sbtn">Search</button>
+      <input id="q" placeholder="Name or leave blank for filters..." />
+      <button type="button" style="background:#282834;padding:10px;" onclick="toggleFilterBox()">Filters</button>
+      <button id="sbtn">Go</button>
     </form>
+
+    <div id="filterBox" class="fbox hide">
+      <div class="cchips">
+        <button type="button" class="cchip" onclick="toggleColor('w',this)">W</button>
+        <button type="button" class="cchip" onclick="toggleColor('u',this)">U</button>
+        <button type="button" class="cchip" onclick="toggleColor('b',this)">B</button>
+        <button type="button" class="cchip" onclick="toggleColor('r',this)">R</button>
+        <button type="button" class="cchip" onclick="toggleColor('g',this)">G</button>
+        <button type="button" class="cchip" onclick="toggleColor('c',this)">C</button>
+      </div>
+      <div class="bar">
+        <select id="fType">
+          <option value="">Type: Any</option>
+          <option value="creature">Creature</option>
+          <option value="instant">Instant</option>
+          <option value="sorcery">Sorcery</option>
+          <option value="artifact">Artifact</option>
+          <option value="enchantment">Enchantment</option>
+          <option value="planeswalker">Planeswalker</option>
+          <option value="land">Land</option>
+        </select>
+        <select id="fCmc">
+          <option value="">Mana: Any</option>
+          <option value="0">0 Mana</option>
+          <option value="1">1 Mana</option>
+          <option value="2">2 Mana</option>
+          <option value="3">3 Mana</option>
+          <option value="4">4 Mana</option>
+          <option value="5">5 Mana</option>
+          <option value="6+">6+ Mana</option>
+        </select>
+      </div>
+      <div class="bar" style="margin-bottom:0;">
+        <select id="fRarity">
+          <option value="">Rarity: Any</option>
+          <option value="common">Common</option>
+          <option value="uncommon">Uncommon</option>
+          <option value="rare">Rare</option>
+          <option value="mythic">Mythic</option>
+        </select>
+        <select id="fOwned">
+          <option value="">Owned: All Cards</option>
+          <option value="owned">Owned Only</option>
+          <option value="unowned">Not Owned Only</option>
+        </select>
+        <button type="button" style="background:#ef4444;padding:10px;" onclick="resetFilters()">Clear</button>
+      </div>
+    </div>
+
     <div id="status" style="font-size:12px; color:#fca5a5; margin-bottom:8px;"></div>
     <div id="results" class="grid"></div>
   </div>
@@ -75,6 +130,7 @@
     <button id="n3" onclick="showTab(3)">Collection</button>
   </nav>
 
-  <script src="core.js?v=3"></script>
+  <script src="core.js?v=4"></script>
+  <script src="filters.js?v=4"></script>
 </body>
 </html>
