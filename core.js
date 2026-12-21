@@ -45,9 +45,12 @@ function delContainer(type) {
   saveAndRender();
 }
 function extractCardData(c) {
-  const face = (c.card_faces && c.card_faces.at(0)) || {}, imgs = c.image_uris || face.image_uris || {};
+  const f0 = (c.card_faces && c.card_faces.at(0)) || {}, f1 = (c.card_faces && c.card_faces.at(1)) || {};
+  const imgs = c.image_uris || f0.image_uris || {};
   const usd = (c.prices && (c.prices.usd || c.prices.usd_foil)) || '0';
-  return { id: c.id, name: c.name, price: parseFloat(usd) || 0, img: imgs.normal || imgs.small || '', art: imgs.art_crop || imgs.normal || '', type: c.type_line || '', rarity: c.rarity || '', cmc: c.cmc || 0, colors: c.color_identity || c.colors || new Array(), count: 1 };
+  const ora = c.oracle_text || [f0.oracle_text, f1.oracle_text].filter(Boolean).join(' // ') || '';
+  const mc = c.mana_cost || [f0.mana_cost, f1.mana_cost].filter(Boolean).join('') || '';
+  return { id: c.id, name: c.name, price: parseFloat(usd) || 0, img: imgs.normal || imgs.small || '', art: imgs.art_crop || imgs.normal || '', type: c.type_line || '', rarity: c.rarity || '', cmc: c.cmc || 0, colors: c.color_identity || c.colors || new Array(), oracle: ora, pips: mc, count: 1 };
 }
 async function doSearch(e) {
   if (e) e.preventDefault();
