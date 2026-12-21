@@ -33,38 +33,37 @@ function splitCsvRow(line, sep) {
   out.push(cur.trim());
   return out;
 }
-function readFileAsBuffer(file) {
+async function readAndroidStream(file) {
+  try {
+    const t1 = await new Response(file).text();
+    if (t1 && t1.trim()) return t1;
+  } catch (e1) {}
+  if (file.text) {
+    try {
+      const t2 = await file.text();
+      if (t2 && t2.trim()) return t2;
+    } catch (e2) {}
+  }
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const dec = new TextDecoder('utf-8');
-        resolve(dec.decode(reader.result));
-      } catch (e) {
-        reject(e);
-      }
-    };
-    reader.onerror = () => reject(new Error('FileReader error'));
-    reader.readAsArrayBuffer(file);
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Android blocked file stream'));
+    reader.readAsText(file);
   });
 }
 
 async function handleCsvFile(inputEl, target) {
-  setImpStatus(target, 'Picker returned. Checking file...');
+  setImpStatus(target, 'Step 1: Checking selected file...');
   const file = inputEl && inputEl.files && inputEl.files.at(0);
   if (!file) {
-    setImpStatus(target, 'Android returned 0 files. Copy/paste CSV text into box below.');
+    setImpStatus(target, 'Step 1 failed: Android picker returned no file.');
     return;
   }
-  setImpStatus(target, 'Selected: ' + file.name + ' (' + file.size + ' bytes)');
+  setImpStatus(target, 'Step 2: Streaming ' + file.name + ' (' + file.size + 'b)...');
   try {
-    let text = '';
-    try { text = await readFileAsBuffer(file); } catch (e) {}
+    const text = await readAndroidStream(file);
     if (!text || !text.trim()) {
-      try { text = await file.text(); } catch (e) {}
-    }
-    if (!text || !text.trim()) {
-      setImpStatus(target, 'File is 0 bytes (Drive virtual file). Open CSV in a text viewer, Copy All, and paste below.');
+      setImpStatus(target, 'Step 2 failed: File has 0 readable bytes (Drive cloud lock).');
       return;
     }
     const boxId = target === 'decks' ? 'deckImpTxt' : 'colImpTxt';
@@ -72,7 +71,7 @@ async function handleCsvFile(inputEl, target) {
     if (box) box.value = text;
     await processImportString(text, target);
   } catch (err) {
-    setImpStatus(target, 'Read error: ' + err.message);
+    setImpStatus(target, 'Error: ' + err.message);
   }
 }
 function resolveDestination(bType, bName, defaultTarget) {
@@ -136,7 +135,7 @@ async function runBulkImport(target) {
     return;
   }
   if (!el || !el.value.trim()) {
-    setImpStatus(target, 'No text or file found (Android cleared file picker). Paste CSV text above.');
+    setImpStatus(target, 'No text or file found. Select file or paste CSV text above.');
     return;
   }
   await processImportString(el.value, target);
@@ -153,7 +152,7 @@ async function processImportString(rawText, target) {
   const folderSet = new Set();
   const totalChunks = Math.ceil(items.length / 70);
   for (let c = 0; c < totalChunks; c++) {
-    setImpStatus(target, 'Indexing batch ' + (c + 1) + ' of ' + totalChunks + '...');
+    setImpStatus(target, 'Step 3: Indexing batch ' + (c + 1) + ' of ' + totalChunks + '...');
     const slice = items.slice(c * 70, (c + 1) * 70);
     const ids = slice.map(it => it.scryId ? { id: it.scryId } : { name: it.name.split(' // ').at(0) });
     const res = await fetch(API_BASE + '/cards/collection', {
@@ -183,7 +182,7 @@ async function processImportString(rawText, target) {
   if (folderSet.size > 0) state.curFolder = Array.from(folderSet).at(0);
   if (deckSet.size > 0) state.curDeck = Array.from(deckSet).at(0);
   saveAndRender();
-  setImpStatus(target, 'Indexed ' + added + ' cards -> ' + folderSet.size + ' folder(s) & ' + deckSet.size + ' deck(s)!');
+  setImpStatus(target, 'Done! Indexed ' + added + ' cards -> ' + folderSet.size + ' folder(s) & ' + deckSet.size + ' deck(s)!');
 }
 
 function exportDeckText() {
@@ -192,5 +191,5 @@ function exportDeckText() {
   navigator.clipboard.writeText(txt).then(() => alert('Deck copied!'));
 }
 
-setImpStatus('folders', 'Importer V26 ready.');
-setImpStatus('decks', 'Importer V26 ready.');
+setImpStatus('folders', 'Importer V27 loaded.');
+setImpStatus('decks', 'Importer V27 loaded.');
