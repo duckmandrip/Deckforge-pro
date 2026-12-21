@@ -3,8 +3,8 @@ function playArenaFx(kind) {
   if (typeof arena !== 'undefined' && arena.opts && !arena.opts.audio) return;
   try {
     if (navigator.vibrate) navigator.vibrate(kind === 'hit' ? 45 : 18);
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
     osc.connect(g); g.connect(audioCtx.destination);
     const freq = { draw: 520, cast: 390, hit: 140, win: 680 }[kind] || 440;
     osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
