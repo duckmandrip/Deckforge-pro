@@ -1,220 +1,143 @@
 const API_BASE = 'https://' + 'api.' + 'scryfall.com';
-let state = JSON.parse(localStorage.getItem('df_v2') || 'null');
-if (!state) {
-  state = { curDeck: 'Main Deck', decks: { 'Main Deck': new Array() }, commanders: {}, curFolder: 'Main Binder', folders: { 'Main Binder': new Array() } };
+const IMG_CDN = 'https://' + 'cards.' + 'scryfall.io/';
+const STORAGE_KEY = 'df_v2';
+const expandUrl = u => !u ? '' : (u.startsWith('http') ? u : IMG_CDN + u);
+const shrinkUrl = u => !u ? '' : (u.startsWith(IMG_CDN) ? u.slice(IMG_CDN.length) : u);
+
+function loadState() {
+  const base = { curDeck: 'Main Deck', decks: { 'Main Deck': new Array() }, commanders: {}, curFolder: 'Main Binder', folders: { 'Main Binder': new Array() } };
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return base;
+    const p = JSON.parse(raw);
+    const fix = l => (l || new Array()).map(c => Object.assign({}, c, { img: expandUrl(c.img), art: expandUrl(c.art) }));
+    Object.keys(p.decks || {}).forEach(k => { p.decks[k] = fix(p.decks[k]); });
+    Object.keys(p.folders || {}).forEach(k => { p.folders[k] = fix(p.folders[k]); });
+    return Object.assign(base, p);
+  } catch (e) { return base; }
 }
-if (!state.commanders) state.commanders = {};
-let found = new Array();
+let state = loadState(), lastResults = new Array();
 
 function showTab(num) {
-  [1, 2, 3].forEach(i => {
-    document.getElementById('tab' + i).className = (i === num) ? '' : 'hide';
-    document.getElementById('n' + i).className = (i === num) ? 'on' : '';
-  });
-}
-
-function switchItem(type, name) {
-  if (type === 'decks') state.curDeck = name;
-  else state.curFolder = name;
+  for (let i = 1; i <= 3; i++) {
+    const t = document.getElementById('tab' + i), n = document.getElementById('n' + i);
+    if (t) t.classList.toggle('hide', i !== num);
+    if (n) n.classList.toggle('on', i === num);
+  }
   saveAndRender();
 }
-
+function switchItem(type, name) { if (type === 'decks') state.curDeck = name; else state.curFolder = name; saveAndRender(); }
 function addContainer(type, inputId) {
-  const inp = document.getElementById(inputId), name = inp.value.trim();
+  const el = document.getElementById(inputId), name = el ? el.value.trim() : '';
   if (!name) return;
-  if (!state[type][name]) state[type][name] = new Array();
-  if (type === 'decks') state.curDeck = name;
-  else state.curFolder = name;
-  inp.value = '';
-  saveAndRender();
+  const store = type === 'decks' ? state.decks : state.folders;
+  if (!store[name]) store[name] = new Array();
+  if (type === 'decks') state.curDeck = name; else state.curFolder = name;
+  el.value = ''; saveAndRender();
 }
-
 function delContainer(type) {
-  const keys = Object.keys(state[type]);
-  if (keys.length <= 1) return alert('You must keep at least one list.');
-  const cur = (type === 'decks') ? state.curDeck : state.curFolder;
+  const store = type === 'decks' ? state.decks : state.folders, cur = type === 'decks' ? state.curDeck : state.curFolder;
+  if (Object.keys(store).length <= 1) return alert('Must keep at least one!');
   if (!confirm('Delete "' + cur + '"?')) return;
-  delete state[type][cur];
-  if (type === 'decks') delete state.commanders[cur];
-  const next = Object.keys(state[type]).at(0);
-  if (type === 'decks') state.curDeck = next;
-  else state.curFolder = next;
+  delete store[cur];
+  if (type === 'decks') { delete state.commanders[cur]; state.curDeck = Object.keys(store).at(0); }
+  else state.curFolder = Object.keys(store).at(0);
   saveAndRender();
 }
-
-async function doSearch(e) {
-  e.preventDefault();
-  const raw = document.getElementById('q').value.trim();
-  const query = typeof buildFilteredQuery === 'function' ? buildFilteredQuery(raw) : raw;
-  const st = document.getElementById('status'), btn = document.getElementById('sbtn');
-  if (!query) { st.textContent = 'Enter a card name or select a filter.'; return; }
-  st.textContent = ''; btn.textContent = '...';
-  try {
-    const res = await fetch(API_BASE + '/cards/search?q=' + encodeURIComponent(query));
-    const data = await res.json();
-    if (!res.ok) { st.textContent = data.details || 'No cards found.'; found = new Array(); }
-    else {
-      const rawList = data.data || new Array();
-      const filtered = typeof applyOwnershipFilter === 'function' ? applyOwnershipFilter(rawList) : rawList;
-      found = filtered.slice(0, 18);
-      if (!found.length) st.textContent = 'No cards matched your ownership filter.';
-    }
-  } catch (err) { st.textContent = 'Connection error: ' + err.message; found = new Array(); }
-  btn.textContent = 'Search';
-  renderSearch();
-}
-
 function extractCardData(c) {
-  const img = (c.image_uris && c.image_uris.small) || (c.card_faces && c.card_faces.at(0).image_uris.small) || '';
-  const art = (c.image_uris && c.image_uris.art_crop) || (c.card_faces && c.card_faces.at(0).image_uris.art_crop) || img;
-  return {
-    id: c.id,
-    name: c.name,
-    price: parseFloat((c.prices && c.prices.usd) || 0),
-    img: img,
-    art: art,
-    type: c.type_line || 'Other',
-    cmc: Math.floor(c.cmc || 0),
-    colors: (c.color_identity || new Array()).join('') || 'C'
-  };
+  const face = (c.card_faces && c.card_faces.at(0)) || {}, imgs = c.image_uris || face.image_uris || {};
+  const usd = (c.prices && (c.prices.usd || c.prices.usd_foil)) || '0';
+  return { id: c.id, name: c.name, price: parseFloat(usd) || 0, img: imgs.normal || imgs.small || '', art: imgs.art_crop || imgs.normal || '', type: c.type_line || '', cmc: c.cmc || 0, colors: c.color_identity || c.colors || new Array(), count: 1 };
+}
+async function doSearch(e) {
+  if (e) e.preventDefault();
+  const qEl = document.getElementById('q'), st = document.getElementById('status'), resEl = document.getElementById('results');
+  const query = buildFilteredQuery(qEl ? qEl.value.trim() : '');
+  if (!query) { st.textContent = 'Enter a card name or pick a filter.'; return; }
+  st.textContent = 'Searching Scryfall...'; resEl.innerHTML = '';
+  try {
+    const j = await (await fetch(API_BASE + '/cards/search?q=' + encodeURIComponent(query))).json();
+    if (!j.data) { st.textContent = j.details || 'No cards found.'; return; }
+    lastResults = applyOwnershipFilter(j.data.map(extractCardData));
+    st.textContent = 'Showing ' + lastResults.length + ' cards'; renderSearch();
+  } catch (err) { st.textContent = 'Search error: ' + err.message; }
 }
 function renderSearch() {
-  document.getElementById('results').innerHTML = found.map((c, idx) => {
-    const d = extractCardData(c);
-    const ownedQty = typeof getOwnedCount === 'function' ? getOwnedCount(c.name) : 0;
-    const badge = ownedQty > 0 ? `<div class="own-tag">OWNED (${ownedQty})</div>` : '';
-    return `<div class="card">${badge}<img src="${d.img}"/><div class="name">${d.name}</div><div class="price">$${d.price.toFixed(2)}</div><div class="btns"><button style="background:#10b981" onclick="addCard('decks',${idx})">+Deck</button><button onclick="addCard('folders',${idx})">+Folder</button></div></div>`;
+  const resEl = document.getElementById('results');
+  if (!resEl) return;
+  resEl.innerHTML = lastResults.map((c, idx) => {
+    const owned = getOwnedCount(c.name);
+    const badge = owned > 0 ? '<span class="own-tag">Owned: ' + owned + '</span>' : '';
+    return '<div class="card">' + badge + '<img src="' + c.img + '" loading="lazy" /><div class="name">' + c.name + '</div><div class="price">$' + c.price.toFixed(2) + '</div><div class="btns"><button onclick="addCard(\'decks\',' + idx + ')">+Deck</button><button style="background:#10b981;" onclick="addCard(\'folders\',' + idx + ')">+Col</button></div></div>';
   }).join('');
 }
-
-function pushCardToDeck(cardObj) {
-  const dList = state.decks[state.curDeck];
-  const existing = dList.find(x => x.id === cardObj.id);
-  if (existing) existing.count += 1;
-  else dList.push({ ...cardObj, count: 1 });
+function pushCardToDeck(c) {
+  const list = state.decks[state.curDeck] || (state.decks[state.curDeck] = new Array());
+  const ex = list.find(x => x.name === c.name);
+  if (ex) ex.count++; else list.push(Object.assign({}, c, { count: 1 }));
 }
-
 function addCard(type, idx) {
-  const cardObj = extractCardData(found.at(idx));
-  if (type === 'decks') pushCardToDeck(cardObj);
+  const c = lastResults.at(idx); if (!c) return;
+  if (type === 'decks') pushCardToDeck(c);
   else {
-    const fList = state.folders[state.curFolder];
-    const existing = fList.find(x => x.id === cardObj.id);
-    if (existing) existing.count += 1;
-    else fList.push({ ...cardObj, count: 1 });
+    const list = state.folders[state.curFolder] || (state.folders[state.curFolder] = new Array());
+    const ex = list.find(x => x.name === c.name);
+    if (ex) ex.count++; else list.push(Object.assign({}, c, { count: 1 }));
   }
   saveAndRender();
 }
-
-function folderToDeck(cardId) {
-  const cardObj = (state.folders[state.curFolder] || new Array()).find(x => x.id === cardId);
-  if (!cardObj) return;
-  pushCardToDeck(cardObj);
-  saveAndRender();
-  const banner = document.getElementById('colToast');
-  banner.textContent = `Added 1x ${cardObj.name} to "${state.curDeck}"!`;
-  setTimeout(() => { banner.textContent = ''; }, 2000);
-}
-
-function setCommander(cardId) {
-  const cardObj = (state.decks[state.curDeck] || new Array()).find(x => x.id === cardId);
-  if (!cardObj) return;
-  if (state.commanders[state.curDeck]?.id === cardId) delete state.commanders[state.curDeck];
-  else state.commanders[state.curDeck] = cardObj;
-  saveAndRender();
-}
-
+function folderToDeck(id) { const item = (state.folders[state.curFolder] || new Array()).find(x => x.id === id); if (item) { pushCardToDeck(item); saveAndRender(); } }
+function setCommander(id) { state.commanders[state.curDeck] = state.commanders[state.curDeck] === id ? '' : id; saveAndRender(); }
 function modCard(type, id, delta) {
-  const key = (type === 'decks') ? state.curDeck : state.curFolder;
-  state[type][key] = state[type][key].map(x => x.id === id ? { ...x, count: x.count + delta } : x).filter(x => x.count > 0);
-  if (type === 'decks' && state.commanders[key]?.id === id && !state[type][key].some(x => x.id === id)) {
-    delete state.commanders[key];
-  }
+  const list = type === 'decks' ? state.decks[state.curDeck] : state.folders[state.curFolder];
+  if (!list) return;
+  const idx = list.findIndex(x => x.id === id);
+  if (idx === -1) return;
+  list.at(idx).count += delta;
+  if (list.at(idx).count <= 0) list.splice(idx, 1);
   saveAndRender();
 }
-
-function getMainType(t) {
-  const low = (t || '').toLowerCase();
-  if (low.includes('creature')) return 'Creatures';
-  if (low.includes('planeswalker')) return 'Planeswalkers';
-  if (low.includes('instant')) return 'Instants';
-  if (low.includes('sorcery')) return 'Sorceries';
-  if (low.includes('artifact')) return 'Artifacts';
-  if (low.includes('enchantment')) return 'Enchantments';
-  if (low.includes('land')) return 'Lands';
-  return 'Other';
-}
-
-function renderDeckGrouped(dList) {
-  const mode = document.getElementById('deckGroup')?.value || 'type';
-  const cmd = state.commanders[state.curDeck];
-  if (!dList.length) return '<div style="color:#71717a">Empty deck.</div>';
-
-  if (mode === 'price') {
-    const sorted = [...dList].sort((a, b) => (b.price * b.count) - (a.price * a.count));
-    return sorted.map(x => deckRowHtml(x, cmd)).join('');
-  }
-
-  const groups = {};
-  dList.forEach(x => {
-    let key = 'All Cards';
-    if (mode === 'type') key = getMainType(x.type);
-    else if (mode === 'cmc') key = getMainType(x.type) === 'Lands' ? 'Lands (0)' : ((x.cmc >= 6 ? '6+' : (x.cmc || 0)) + ' Mana');
-    else if (mode === 'color') key = x.colors && x.colors !== 'C' ? (x.colors.length > 1 ? 'Multicolor' : x.colors) : 'Colorless / Lands';
-    if (!groups[key]) groups[key] = new Array();
-    groups[key].push(x);
+const getMainType = t => ['Creature', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Planeswalker', 'Land'].find(x => (t || '').includes(x)) || 'Other';
+const deckRowHtml = (x, cmd) => '<div class="row"><div style="flex:1;min-width:0;"><div style="font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + (x.id === cmd ? '👑 ' : '') + x.count + 'x ' + x.name + '</div><div style="font-size:11px;color:#10b981;">$' + (x.price * x.count).toFixed(2) + '</div></div><button style="background:#282834;padding:4px 7px;font-size:11px;" onclick="setCommander(\'' + x.id + '\')">👑</button><button style="background:#282834;padding:4px 8px;" onclick="modCard(\'decks\',\'' + x.id + '\',-1)">-</button><button style="padding:4px 8px;" onclick="modCard(\'decks\',\'' + x.id + '\',1)">+</button></div>';
+function renderDeckGrouped(list) {
+  const mode = (document.getElementById('deckGroup') || {}).value || 'type', cmd = state.commanders[state.curDeck] || '';
+  if (mode === 'price') return list.slice().sort((a, b) => b.price - a.price).map(x => deckRowHtml(x, cmd)).join('');
+  const g = {};
+  list.forEach(x => {
+    const k = mode === 'cmc' ? ('MV ' + Math.floor(x.cmc || 0)) : (mode === 'color' ? ((x.colors && x.colors.length) ? x.colors.join('') : 'Colorless') : getMainType(x.type));
+    (g[k] || (g[k] = new Array())).push(x);
   });
-
-  return Object.keys(groups).sort().map(gName => {
-    const items = groups[gName];
-    const gCount = items.reduce((s, x) => s + x.count, 0);
-    return `<div class="grp-hdr">${gName} (${gCount})</div>` + items.map(x => deckRowHtml(x, cmd)).join('');
-  }).join('');
+  return Object.keys(g).sort().map(k => '<div class="grp-hdr">' + k + ' (' + g[k].reduce((s, x) => s + x.count, 0) + ')</div>' + g[k].map(x => deckRowHtml(x, cmd)).join('')).join('');
 }
-
-function deckRowHtml(x, cmd) {
-  const isCmd = cmd && cmd.id === x.id;
-  const thumb = x.img ? `<img src="${x.img}" style="width:28px;height:38px;border-radius:4px;object-fit:cover;"/>` : '';
-  return `<div class="row"><div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">${thumb}<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${x.count}x ${x.name} <span style="color:#10b981">($${(x.price * x.count).toFixed(2)})</span></span></div><div style="display:flex;gap:4px;"><button style="background:${isCmd?'#f59e0b':'#282834'};color:${isCmd?'#000':'#fff'};padding:4px 7px;font-size:11px;" onclick="setCommander('${x.id}')">★</button><button style="background:#282834;padding:4px 8px" onclick="modCard('decks','${x.id}',-1)">-</button><button style="background:#282834;padding:4px 8px" onclick="modCard('decks','${x.id}',1)">+</button></div></div>`;
-}
-
 function fillDropdown(selId, obj, active) {
-  const sel = document.getElementById(selId); sel.length = 0;
-  Object.keys(obj).forEach(k => {
-    const opt = new Option(k, k);
-    if (k === active) opt.selected = true;
-    sel.add(opt);
-  });
+  const sel = document.getElementById(selId); if (!sel) return;
+  sel.innerHTML = Object.keys(obj).map(k => '<option value="' + k.replace(/"/g, '&quot;') + '"' + (k === active ? ' selected' : '') + '>' + k + ' (' + obj[k].reduce((s, x) => s + x.count, 0) + ')</option>').join('');
 }
-
 function saveAndRender() {
-  localStorage.setItem('df_v2', JSON.stringify(state));
-  fillDropdown('deckSel', state.decks, state.curDeck);
-  fillDropdown('folderSel', state.folders, state.curFolder);
-
-  const cmd = state.commanders[state.curDeck];
-  const cmdBox = document.getElementById('cmdShowcase');
-  if (cmd) {
-    cmdBox.className = 'cmd-banner';
-    cmdBox.innerHTML = `<img src="${cmd.art || cmd.img}"/><div class="cmd-info"><div style="font-size:10px;color:#f59e0b;font-weight:bold;">★ COMMANDER</div><div style="font-size:15px;font-weight:bold;">${cmd.name}</div><div style="font-size:11px;color:#d1d5db;">Identity: ${cmd.colors || 'C'} • $${cmd.price.toFixed(2)}</div></div>`;
-  } else {
-    cmdBox.className = 'hide';
-  }
-
+  try {
+    const pack = l => (l || new Array()).map(c => Object.assign({}, c, { img: shrinkUrl(c.img), art: shrinkUrl(c.art) }));
+    const c = { curDeck: state.curDeck, decks: {}, commanders: state.commanders, curFolder: state.curFolder, folders: {} };
+    Object.keys(state.decks).forEach(k => { c.decks[k] = pack(state.decks[k]); });
+    Object.keys(state.folders).forEach(k => { c.folders[k] = pack(state.folders[k]); });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(c));
+  } catch (e) {}
+  fillDropdown('deckSel', state.decks, state.curDeck); fillDropdown('folderSel', state.folders, state.curFolder);
   const dList = state.decks[state.curDeck] || new Array();
   document.getElementById('dCount').textContent = dList.reduce((s, x) => s + x.count, 0);
-  document.getElementById('dTotal').textContent = '$' + dList.reduce((s, x) => s + (x.price * x.count), 0).toFixed(2);
+  document.getElementById('dTotal').textContent = '$' + dList.reduce((s, x) => s + x.price * x.count, 0).toFixed(2);
   document.getElementById('dList').innerHTML = renderDeckGrouped(dList);
-
-  const fList = state.folders[state.curFolder] || new Array();
-  document.getElementById('cCount').textContent = fList.reduce((s, x) => s + x.count, 0);
-  document.getElementById('cTotal').textContent = '$' + fList.reduce((s, x) => s + (x.price * x.count), 0).toFixed(2);
-  document.getElementById('cList').innerHTML = fList.length ? fList.map(x => `<div class="row"><div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">${x.img?`<img src="${x.img}" style="width:28px;height:38px;border-radius:4px;object-fit:cover;"/>`:''}<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${x.count}x ${x.name} <span style="color:#10b981">($${(x.price * x.count).toFixed(2)})</span></span></div><div style="display:flex;gap:4px;"><button style="background:#10b981;padding:4px 8px;font-size:11px;" onclick="folderToDeck('${x.id}')">+Deck</button><button style="background:#282834;padding:4px 8px" onclick="modCard('folders','${x.id}',-1)">-</button><button style="background:#282834;padding:4px 8px" onclick="modCard('folders','${x.id}',1)">+</button></div></div>`).join('') : '<div style="color:#71717a">Empty folder.</div>';
-
-  let grandCnt = 0, grandVal = 0;
-  Object.values(state.folders).forEach(arr => arr.forEach(x => { grandCnt += x.count; grandVal += x.price * x.count; }));
-  document.getElementById('allCount').textContent = grandCnt;
-  document.getElementById('allTotal').textContent = '$' + grandVal.toFixed(2);
+  const cmdCard = dList.find(x => x.id === state.commanders[state.curDeck]), cmdBox = document.getElementById('cmdShowcase');
+  if (cmdBox) {
+    if (cmdCard) { cmdBox.classList.remove('hide'); cmdBox.innerHTML = '<div class="cmd-banner"><img src="' + cmdCard.art + '" /><div class="cmd-info"><div style="font-size:10px;color:#f59e0b;font-weight:bold;">COMMANDER</div><div style="font-weight:bold;font-size:14px;">' + cmdCard.name + '</div></div></div>'; }
+    else cmdBox.classList.add('hide');
+  }
+  let allC = 0, allT = 0;
+  Object.values(state.folders).forEach(a => a.forEach(x => { allC += x.count; allT += x.price * x.count; }));
+  document.getElementById('allCount').textContent = allC; document.getElementById('allTotal').textContent = '$' + allT.toFixed(2);
+  const cList = state.folders[state.curFolder] || new Array();
+  document.getElementById('cCount').textContent = cList.reduce((s, x) => s + x.count, 0);
+  document.getElementById('cTotal').textContent = '$' + cList.reduce((s, x) => s + x.price * x.count, 0).toFixed(2);
+  document.getElementById('cList').innerHTML = cList.map(x => '<div class="row"><div style="flex:1;min-width:0;"><div style="font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + x.count + 'x ' + x.name + '</div><div style="font-size:11px;color:#10b981;">$' + (x.price * x.count).toFixed(2) + '</div></div><button style="background:#282834;padding:4px 7px;font-size:11px;" onclick="folderToDeck(\'' + x.id + '\')">+Deck</button><button style="background:#282834;padding:4px 8px;" onclick="modCard(\'folders\',\'' + x.id + '\',-1)">-</button><button style="padding:4px 8px;" onclick="modCard(\'folders\',\'' + x.id + '\',1)">+</button></div>').join('');
+  if (lastResults.length) renderSearch();
 }
-
 saveAndRender();
