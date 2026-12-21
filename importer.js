@@ -18,11 +18,16 @@ function splitCsvLine(line, sep) {
 }
 
 function parseManaBoxCsv(raw) {
-  const lines = raw.replace(/^\uFEFF/, '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const clean = raw.replace(/\u0000/g, '').replace(/^\uFEFF/, '');
+  const lines = clean.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   if (lines.length < 2) return new Array();
 
-  const sep = (lines.at(0).split(';').length > lines.at(0).split(',').length) ? ';' : ',';
-  const headers = splitCsvLine(lines.at(0), sep).map(h => h.replace(/["'\uFEFF]/g, '').trim().toLowerCase());
+  const first = lines.at(0);
+  let sep = ',';
+  if (first.split('\t').length > first.split(',').length) sep = '\t';
+  else if (first.split(';').length > first.split(',').length) sep = ';';
+
+  const headers = splitCsvLine(first, sep).map(h => h.replace(/["'\uFEFF]/g, '').trim().toLowerCase());
 
   let nameIdx = headers.findIndex(h => h === 'name' || h === 'card name' || h === 'card');
   if (nameIdx === -1) nameIdx = headers.findIndex(h => h.includes('name') && !h.includes('binder') && !h.includes('set'));
@@ -49,9 +54,9 @@ function parseManaBoxCsv(raw) {
 }
 
 function parseDeckText(raw, defaultTarget) {
-  const cleanRaw = raw.replace(/^\uFEFF/, '').trim();
+  const cleanRaw = raw.replace(/\u0000/g, '').replace(/^\uFEFF/, '').trim();
   const firstLine = (cleanRaw.split(/\r?\n/).at(0) || '').toLowerCase();
-  if ((firstLine.includes(',') || firstLine.includes(';')) && (firstLine.includes('name') || firstLine.includes('quant') || firstLine.includes('binder') || firstLine.includes('scryfall'))) {
+  if (firstLine.includes(',') || firstLine.includes(';') || firstLine.includes('\t')) {
     const csvRes = parseManaBoxCsv(cleanRaw);
     if (csvRes.length) return csvRes;
   }
@@ -91,7 +96,11 @@ function handleCsvFile(inputEl, target) {
   if (!file) return;
   const txtId = target === 'decks' ? 'deckImpTxt' : 'colImpTxt';
   const stId = target === 'decks' ? 'deckImpStatus' : 'colImpStatus';
-  document.getElementById(stId).textContent = `Reading ${file.name}...`;
+  document.getElementById(stId).textContent = `Reading ${file.name} (${file.size} bytes)...`;
+  if (file.name.toLowerCase().endsWith('.zip')) {
+    document.getElementById(stId).textContent = 'That is a .zip file! Unzip it in your Files app first, then pick the .csv file inside.';
+    return;
+  }
   const reader = new FileReader();
   reader.onload = e => {
     document.getElementById(txtId).value = e.target.result || '';
@@ -111,8 +120,8 @@ async function runBulkImport(target) {
   const btn = document.getElementById(btnId);
 
   if (!entries.length) {
-    const preview = (rawVal.split(/\r?\n/).at(0) || '').slice(0, 60);
-    st.textContent = `Could not read header: "${preview}"`;
+    const cleanPreview = rawVal.replace(/\u0000/g, '').trim().slice(0, 80);
+    st.textContent = `Unrecognized format (${rawVal.length} chars): "${cleanPreview}"`;
     return;
   }
   btn.disabled = true;
