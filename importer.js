@@ -33,39 +33,40 @@ function splitCsvRow(line, sep) {
   out.push(cur.trim());
   return out;
 }
-function readFileAsync(file) {
+async function readFileAndroidSafe(file) {
+  try {
+    const respTxt = await new Response(file).text();
+    if (respTxt && respTxt.trim().length > 0) return respTxt;
+  } catch (e) {}
+  if (file.text) {
+    try {
+      const txt = await file.text();
+      if (txt && txt.trim().length > 0) return txt;
+    } catch (e) {}
+  }
   return new Promise((resolve, reject) => {
-    if (file.text) {
-      file.text().then(txt => {
-        if (txt && txt.trim().length > 0) return resolve(txt);
-        fallbackReader(file, resolve, reject);
-      }).catch(() => fallbackReader(file, resolve, reject));
-    } else {
-      fallbackReader(file, resolve, reject);
-    }
+    const reader = new FileReader();
+    reader.onload = e => resolve((e.target && e.target.result) || '');
+    reader.onerror = () => reject(new Error('Browser blocked file read'));
+    reader.readAsText(file);
   });
 }
 
-function fallbackReader(file, resolve, reject) {
-  const reader = new FileReader();
-  reader.onload = e => resolve((e.target && e.target.result) || '');
-  reader.onerror = () => reject(new Error('File read blocked by browser'));
-  reader.readAsText(file);
-}
-
 async function handleCsvFile(inputEl, target) {
-  const file = inputEl.files && inputEl.files.at(0);
-  if (!file) return;
+  const file = inputEl && inputEl.files && inputEl.files.at(0);
+  if (!file) {
+    setImpStatus(target, 'No file received. Save CSV to phone Downloads first.');
+    return;
+  }
   setImpStatus(target, 'Reading ' + file.name + ' (' + file.size + ' bytes)...');
   try {
-    let text = await readFileAsync(file);
+    let text = await readFileAndroidSafe(file);
     if (!text || !text.trim()) {
-      await new Promise(r => setTimeout(r, 450));
-      text = await readFileAsync(file);
+      await new Promise(r => setTimeout(r, 500));
+      text = await readFileAndroidSafe(file);
     }
     if (!text || !text.trim()) {
-      setImpStatus(target, 'Error: File read as 0 bytes from Drive/cloud. Download CSV to local Downloads folder first.');
-      inputEl.value = '';
+      setImpStatus(target, 'Error: 0 bytes returned from Drive. Save CSV to Downloads folder first.');
       return;
     }
     const boxId = target === 'decks' ? 'deckImpTxt' : 'colImpTxt';
@@ -75,8 +76,16 @@ async function handleCsvFile(inputEl, target) {
   } catch (err) {
     setImpStatus(target, 'Read error: ' + err.message);
   }
-  inputEl.value = '';
 }
+function resolveDestination(bType, bName, defaultTarget) {
+  const t = (bType || '').toLowerCase().trim();
+  const n = (bName || '').trim();
+  if (t.includes('deck')) return 'decks';
+  if (t.includes('binder') || t.includes('folder') || t.includes('col') || t.includes('list')) return 'folders';
+  if (n && state.decks && state.decks[n] && (!state.folders || !state.folders[n])) return 'decks';
+  return defaultTarget;
+}
+
 function parseImportData(rawText, defaultTarget) {
   const clean = rawText.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   const lines = clean.split('\n').map(l => l.trim()).filter(Boolean);
@@ -89,8 +98,9 @@ function parseImportData(rawText, defaultTarget) {
   const nameIdx = cols.findIndex(c => c === 'name' || c === 'cardname');
   const qtyIdx = cols.findIndex(c => c === 'quantity' || c === 'count' || c === 'qty');
   const idIdx = cols.findIndex(c => c === 'scryfallid');
-  const bNameIdx = cols.findIndex(c => c === 'bindername' || c === 'folder' || c === 'deck');
+  const bNameIdx = cols.findIndex(c => c === 'bindername' || c === 'foldername' || c === 'folder' || c === 'deck' || c === 'listname');
   const bTypeIdx = cols.findIndex(c => c === 'bindertype');
+  const cmdIdx = cols.findIndex(c => c === 'commander' || c === 'iscommander');
 
   if (nameIdx !== -1 || idIdx !== -1) {
     for (let i = 1; i < lines.length; i++) {
@@ -99,10 +109,10 @@ function parseImportData(rawText, defaultTarget) {
       const scryId = idIdx !== -1 ? (row.at(idIdx) || '') : '';
       const qty = qtyIdx !== -1 ? (parseInt(row.at(qtyIdx), 10) || 1) : 1;
       const bName = bNameIdx !== -1 ? (row.at(bNameIdx) || '') : '';
-      const bType = bTypeIdx !== -1 ? (row.at(bTypeIdx) || '').toLowerCase() : '';
+      const bType = bTypeIdx !== -1 ? (row.at(bTypeIdx) || '') : '';
+      const isCmd = cmdIdx !== -1 && /^(true|1|yes)$/i.test(row.at(cmdIdx) || '');
       if (!name && !scryId) continue;
-      const dest = bType.includes('deck') ? 'decks' : (bType.includes('binder') ? 'folders' : defaultTarget);
-      items.push({ name, scryId, qty, bName, dest });
+      items.push({ name, scryId, qty, bName, isCmd, dest: resolveDestination(bType, bName, defaultTarget) });
     }
     return items;
   }
@@ -110,21 +120,23 @@ function parseImportData(rawText, defaultTarget) {
   let activeHeader = '';
   for (let i = 0; i < lines.length; i++) {
     const ln = lines.at(i);
-    if (ln.startsWith('//')) {
-      activeHeader = ln.replace(/^\/\/\s*/, '').trim();
-      continue;
-    }
+    if (ln.startsWith('//')) { activeHeader = ln.replace(/^\/\/\s*/, '').trim(); continue; }
     const m = ln.match(/^(\d+)x?\s+(.+)$/i);
     const qty = m ? parseInt(m.at(1), 10) : 1;
-    let name = m ? m.at(2) : ln;
-    name = name.replace(/\s*\([A-Z0-9]+\)\s*\d*.*$/, '').trim();
-    if (name) items.push({ name, scryId: '', qty, bName: activeHeader, dest: defaultTarget });
+    let name = (m ? m.at(2) : ln).replace(/\s*\([A-Z0-9]+\)\s*\d*.*$/, '').trim();
+    if (name) items.push({ name, scryId: '', qty, bName: activeHeader, isCmd: false, dest: defaultTarget });
   }
   return items;
 }
 async function runBulkImport(target) {
   const id = target === 'decks' ? 'deckImpTxt' : 'colImpTxt';
   const el = document.getElementById(id);
+  const boxId = target === 'decks' ? 'deckImportBox' : 'colImportBox';
+  const fileIn = document.querySelector('#' + boxId + ' input');
+  if ((!el || !el.value.trim()) && fileIn && fileIn.files && fileIn.files.at(0)) {
+    await handleCsvFile(fileIn, target);
+    return;
+  }
   if (!el || !el.value.trim()) {
     setImpStatus(target, 'Paste text or choose a CSV file first.');
     return;
@@ -139,9 +151,11 @@ async function processImportString(rawText, target) {
     return;
   }
   let added = 0;
+  const deckSet = new Set();
+  const folderSet = new Set();
   const totalChunks = Math.ceil(items.length / 70);
   for (let c = 0; c < totalChunks; c++) {
-    setImpStatus(target, 'Fetching batch ' + (c + 1) + ' of ' + totalChunks + '...');
+    setImpStatus(target, 'Indexing batch ' + (c + 1) + ' of ' + totalChunks + '...');
     const slice = items.slice(c * 70, (c + 1) * 70);
     const ids = slice.map(it => it.scryId ? { id: it.scryId } : { name: it.name.split(' // ').at(0) });
     const res = await fetch(API_BASE + '/cards/collection', {
@@ -158,15 +172,20 @@ async function processImportString(rawText, target) {
       obj.count = it.qty;
       const store = it.dest === 'decks' ? state.decks : state.folders;
       const bucket = it.bName || (it.dest === 'decks' ? state.curDeck : state.curFolder);
+      if (it.dest === 'decks') deckSet.add(bucket);
+      else folderSet.add(bucket);
       if (!store[bucket]) store[bucket] = new Array();
-      const ex = store[bucket].find(x => x.name === obj.name);
+      const ex = store[bucket].find(x => x.id === obj.id || x.name === obj.name);
       if (ex) ex.count += obj.count;
       else store[bucket].push(obj);
+      if (it.dest === 'decks' && it.isCmd) state.commanders[bucket] = obj;
       added += it.qty;
     });
   }
+  if (folderSet.size > 0) state.curFolder = Array.from(folderSet).at(0);
+  if (deckSet.size > 0) state.curDeck = Array.from(deckSet).at(0);
   saveAndRender();
-  setImpStatus(target, 'Imported ' + added + ' cards across ' + items.length + ' entries!');
+  setImpStatus(target, 'Indexed ' + added + ' cards -> ' + folderSet.size + ' folder(s) & ' + deckSet.size + ' deck(s)!');
 }
 
 function exportDeckText() {
