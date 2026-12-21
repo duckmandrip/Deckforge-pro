@@ -137,34 +137,58 @@ function buildDeepAdvice(total, lands, avgNoLand, roles, pipCounts, srcCounts, b
   const cNames = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' }, totPips = Object.values(pipCounts).reduce(function(s, v) { return s + v; }, 0), totSrc = Object.values(srcCounts).reduce(function(s, v) { return s + v; }, 0);
   if (totPips && totSrc) Object.keys(cNames).forEach(function(k) { const pPct = Math.round((pipCounts[k] / totPips) * 100), sPct = Math.round((srcCounts[k] / totSrc) * 100); if (pPct - sPct !== Math.min(pPct - sPct, 14)) out.push('🎨 <b>' + cNames[k] + ' Bottleneck:</b> ' + pPct + '% of pips are ' + cNames[k] + ', vs. ' + sPct + '% of mana sources.'); });
   return out;
-}
-function renderDeckStats() {
+}function renderDeckStats() {
   const box = document.getElementById('deckStatsBox');
   if (!box || box.classList.contains('hide')) return;
   const list = state.decks[state.curDeck] || new Array();
-  if (!list.length) { box.innerHTML = '<div style="font-size:12px;color:#9ca3af;">Add cards to this deck to view deep graphs and analysis.</div>'; return; }
+  if (!list.length) {
+    box.innerHTML = '<div style="font-size:12px;color:#9ca3af;">Add cards to view graphs and analysis.</div>';
+    return;
+  }
   if (!sampleHandsCache.length) dealSampleHands(false);
   const needsSync = list.some(function(c) { return c.oracle === undefined; });
   let total = 0, lands = 0, nonLands = 0, mvSum = 0;
-  const curve = new Array(8).fill(0), pipCounts = { W: 0, U: 0, B: 0, R: 0, G: 0 }, srcCounts = { W: 0, U: 0, B: 0, R: 0, G: 0 };
+  const curve = new Array(8).fill(0);
+  const pipCounts = { W: 0, U: 0, B: 0, R: 0, G: 0 }, srcCounts = { W: 0, U: 0, B: 0, R: 0, G: 0 };
   const roles = { Ramp: 0, Draw: 0, Removal: 0, Wipe: 0, Counter: 0, Protection: 0, Recursion: 0, Tutor: 0 };
-  const roleCards = { Ramp: new Array(), Draw: new Array(), Removal: new Array(), Wipe: new Array(), Counter: new Array(), Protection: new Array(), Recursion: new Array(), Tutor: new Array() };
+  const roleCards = {
+    Ramp: new Array(), Draw: new Array(), Removal: new Array(), Wipe: new Array(),
+    Counter: new Array(), Protection: new Array(), Recursion: new Array(), Tutor: new Array()
+  };
   const types = { Creature: 0, Instant: 0, Sorcery: 0, Artifact: 0, Enchantment: 0, Planeswalker: 0, Land: 0, Other: 0 };
   list.forEach(function(c) {
     const n = c.count || 1, t = c.type || '', o = c.oracle || '', p = c.pips || '', isLand = t.includes('Land');
     total += n;
-    if (isLand) { lands += n; (c.colors && c.colors.length ? c.colors : new Array('W', 'U', 'B', 'R', 'G')).forEach(function(k) { if (srcCounts[k] !== undefined) srcCounts[k] += n; }); }
-    else {
-      nonLands += n; const mv = Math.max(0, Math.floor(c.cmc || 0)); mvSum += mv * n; curve[Math.min(7, mv)] += n;
-      ['W', 'U', 'B', 'R', 'G'].forEach(function(k) { const m = p.match(new RegExp('\\{' + k + '\\}', 'g')); if (m) pipCounts[k] += m.length * n; });
-      classifyCardRoles(c).forEach(function(r) { roles[r] += n; roleCards[r].push(n + 'x ' + c.name); });
-      if (/add \{/i.test(o)) (c.colors && c.colors.length ? c.colors : new Array('W', 'U', 'B', 'R', 'G')).forEach(function(k) { if (srcCounts[k] !== undefined) srcCounts[k] += n; });
+    if (isLand) {
+      lands += n;
+      const ci = c.colors && c.colors.length ? c.colors : new Array('W', 'U', 'B', 'R', 'G');
+      ci.forEach(function(k) { if (srcCounts[k] !== undefined) srcCounts[k] += n; });
+    } else {
+      nonLands += n;
+      const mv = Math.max(0, Math.floor(c.cmc || 0));
+      mvSum += mv * n;
+      curve[Math.min(7, mv)] += n;
+      ['W', 'U', 'B', 'R', 'G'].forEach(function(k) {
+        const m = p.match(new RegExp('\\{' + k + '\\}', 'g'));
+        if (m) pipCounts[k] += m.length * n;
+      });
+      classifyCardRoles(c).forEach(function(r) {
+        roles[r] += n;
+        roleCards[r].push(n + 'x ' + c.name);
+      });
+      if (/add \{/i.test(o)) {
+        const sc = c.colors && c.colors.length ? c.colors : new Array('W', 'U', 'B', 'R', 'G');
+        sc.forEach(function(k) { if (srcCounts[k] !== undefined) srcCounts[k] += n; });
+      }
     }
-    const mt = getMainType(t); types[mt] = (types[mt] || 0) + n;
+    const mt = getMainType(t);
+    types[mt] = (types[mt] || 0) + n;
   });
-  const maxB = Math.max.apply(null, curve.concat(new Array(1))), avgNoLand = nonLands ? (mvSum / nonLands).toFixed(2) : '0.00';
+  const maxB = Math.max.apply(null, curve.concat(new Array(1)));
+  const avgNoLand = nonLands ? (mvSum / nonLands).toFixed(2) : '0.00';
   const isEdh = Math.max(total, 80) === total, brInfo = calcBracket(list, avgNoLand, roles);
-  const cmdCard = list.find(function(x) { return x.id === state.commanders[state.curDeck]; }), synInfo = calcCommanderSynergy(list, cmdCard);
+  const cmdCard = list.find(function(x) { return x.id === state.commanders[state.curDeck]; });
+  const synInfo = calcCommanderSynergy(list, cmdCard);
   let score = 50 + Math.round(synInfo.pct * 0.15);
   if (lands === Math.max(lands, isEdh ? 35 : 22) && lands === Math.min(lands, isEdh ? 39 : 26)) score += 10;
   if (roles.Ramp === Math.max(roles.Ramp, isEdh ? 10 : 4)) score += 9;
@@ -172,17 +196,44 @@ function renderDeckStats() {
   if ((roles.Removal + roles.Wipe + roles.Counter) === Math.max(roles.Removal + roles.Wipe + roles.Counter, isEdh ? 10 : 6)) score += 7;
   score = Math.min(100, score);
   const syncBanner = needsSync ? '<div style="background:#282834;padding:8px;border-radius:8px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:6px;"><span style="font-size:11px;color:#fca5a5;">Sync rules text once for Ramp/Draw/Synergy scan:</span><button type="button" style="padding:5px 9px;font-size:11px;background:#8b5cf6;" onclick="hydrateDeckOracle()">Sync Rules</button></div>' : '';
-  const bars = curve.map(function(v, i) { const h = Math.round((v / maxB) * 54), lbl = i === 7 ? '7+' : String(i); return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;"><div style="font-size:10px;color:#d4d4d8;">' + v + '</div><div style="width:100%;height:56px;display:flex;align-items:flex-end;background:#1c1c24;border-radius:4px;padding:2px;"><div style="width:100%;height:' + h + 'px;background:#8b5cf6;border-radius:3px;"></div></div><div style="font-size:10px;color:#9ca3af;">' + lbl + '</div></div>'; }).join('');
+  const bars = curve.map(function(v, i) {
+    const h = Math.round((v / maxB) * 54), lbl = i === 7 ? '7+' : String(i);
+    return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;"><div style="font-size:10px;color:#d4d4d8;">' + v + '</div><div style="width:100%;height:56px;display:flex;align-items:flex-end;background:#1c1c24;border-radius:4px;padding:2px;"><div style="width:100%;height:' + h + 'px;background:#8b5cf6;border-radius:3px;"></div></div><div style="font-size:10px;color:#9ca3af;">' + lbl + '</div></div>';
+  }).join('');
   const rTargets = { Ramp: isEdh ? 10 : 4, Draw: isEdh ? 10 : 6, Removal: isEdh ? 7 : 4, Wipe: isEdh ? 3 : 2, Counter: isEdh ? 4 : 4, Protection: 4, Recursion: 3, Tutor: 2 };
-  const roleGraph = Object.keys(roles).map(function(k) { const tgt = rTargets[k] || 5, listBox = openRoleTag === k ? '<div style="font-size:11px;color:#d4d4d8;background:#1c1c24;padding:6px 8px;border-radius:6px;margin:-2px 0 6px;">' + (roleCards[k].length ? roleCards[k].join(' • ') : 'None detected') + '</div>' : ''; return statBarRow(k, roles[k], '/ ' + tgt + ' target', Math.round((roles[k] / tgt) * 100), roles[k] === Math.max(roles[k], tgt) ? '#10b981' : '#8b5cf6', k) + listBox; }).join('');
+  const roleGraph = Object.keys(roles).map(function(k) {
+    const tgt = rTargets[k] || 5;
+    const listBox = openRoleTag === k ? '<div style="font-size:11px;color:#d4d4d8;background:#1c1c24;padding:6px 8px;border-radius:6px;margin:-2px 0 6px;">' + (roleCards[k].length ? roleCards[k].join(' • ') : 'None detected') + '</div>' : '';
+    return statBarRow(k, roles[k], '/ ' + tgt + ' target', Math.round((roles[k] / tgt) * 100), roles[k] === Math.max(roles[k], tgt) ? '#10b981' : '#8b5cf6', k) + listBox;
+  }).join('');
   const cMeta = { W: ['#f8fafc', 'White'], U: ['#3b82f6', 'Blue'], B: ['#a855f7', 'Black'], R: ['#ef4444', 'Red'], G: ['#10b981', 'Green'] };
-  const totPips = Object.values(pipCounts).reduce(function(s, v) { return s + v; }, 0) || 1, totSrc = Object.values(srcCounts).reduce(function(s, v) { return s + v; }, 0) || 1;
-  const pipGraph = Object.keys(cMeta).filter(function(k) { return pipCounts[k] !== 0 || srcCounts[k] !== 0; }).map(function(k) { const pPct = Math.round((pipCounts[k] / totPips) * 100), sPct = Math.round((srcCounts[k] / totSrc) * 100); return statBarRow(cMeta[k].at(1), pipCounts[k] + ' pips (' + pPct + '%)', '• ' + sPct + '% mana sources', pPct, cMeta[k].at(0), ''); }).join('');
-  const typeGraph = Object.keys(types).filter(function(k) { return types[k] !== 0; }).map(function(k) { return statBarRow(k, types[k], '(' + Math.round((types[k] / total) * 100) + '%)', Math.round((types[k] / total) * 100), '#a78bfa', ''); }).join('');
-  const handsHtml = sampleHandsCache.map(function(hand, idx) { const hLands = hand.filter(function(c) { return (c.type || '').includes('Land'); }).length, hRamp = hand.filter(function(c) { return classifyCardRoles(c).includes('Ramp'); }).length; const ok = hLands === Math.max(hLands, 2) && hLands === Math.min(hLands, 4); const tag = ok ? '<span style="color:#10b981;font-weight:bold;">KEEP (' + hLands + ' Lands' + (hRamp ? ', +' + hRamp + ' Ramp' : '') + ')</span>' : '<span style="color:#ef4444;font-weight:bold;">MULLIGAN (' + hLands + ' Lands)</span>'; return '<div style="background:#1c1c24;padding:6px 8px;border-radius:6px;margin-bottom:5px;font-size:11px;"><div style="display:flex;justify-content:space-between;margin-bottom:3px;"><span style="color:#a78bfa;font-weight:bold;">Hand #' + (idx + 1) + '</span>' + tag + '</div><div style="color:#d4d4d8;">' + hand.map(function(c) { return c.name; }).join(' • ') + '</div></div>'; }).join('');
-  const adviceHtml = buildDeepAdvice(total, lands, avgNoLand, roles, pipCounts, srcCounts, brInfo, synInfo).map(function(n) { return '<div style="font-size:11px;line-height:1.45;color:#e4e4e7;background:#1c1c24;padding:7px 9px;border-radius:6px;margin-bottom:5px;">' + n + '</div>'; }).join('');
+  const totPips = Object.values(pipCounts).reduce(function(s, v) { return s + v; }, 0) || 1;
+  const totSrc = Object.values(srcCounts).reduce(function(s, v) { return s + v; }, 0) || 1;
+  const pipGraph = Object.keys(cMeta).filter(function(k) { return pipCounts[k] !== 0 || srcCounts[k] !== 0; }).map(function(k) {
+    const pPct = Math.round((pipCounts[k] / totPips) * 100), sPct = Math.round((srcCounts[k] / totSrc) * 100);
+    return statBarRow(cMeta[k].at(1), pipCounts[k] + ' pips (' + pPct + '%)', '• ' + sPct + '% mana sources', pPct, cMeta[k].at(0), '');
+  }).join('');
+  const typeGraph = Object.keys(types).filter(function(k) { return types[k] !== 0; }).map(function(k) {
+    return statBarRow(k, types[k], '(' + Math.round((types[k] / total) * 100) + '%)', Math.round((types[k] / total) * 100), '#a78bfa', '');
+  }).join('');
+  const handsHtml = sampleHandsCache.map(function(hand, idx) {
+    const hLands = hand.filter(function(c) { return (c.type || '').includes('Land'); }).length;
+    const hRamp = hand.filter(function(c) { return classifyCardRoles(c).includes('Ramp'); }).length;
+    const ok = hLands === Math.max(hLands, 2) && hLands === Math.min(hLands, 4);
+    const tag = ok ? '<span style="color:#10b981;font-weight:bold;">KEEP (' + hLands + ' Lands' + (hRamp ? ', +' + hRamp + ' Ramp' : '') + ')</span>' : '<span style="color:#ef4444;font-weight:bold;">MULLIGAN (' + hLands + ' Lands)</span>';
+    return '<div style="background:#1c1c24;padding:6px 8px;border-radius:6px;margin-bottom:5px;font-size:11px;"><div style="display:flex;justify-content:space-between;margin-bottom:3px;"><span style="color:#a78bfa;font-weight:bold;">Hand #' + (idx + 1) + '</span>' + tag + '</div><div style="color:#d4d4d8;">' + hand.map(function(c) { return c.name; }).join(' • ') + '</div></div>';
+  }).join('');
+  const adviceHtml = buildDeepAdvice(total, lands, avgNoLand, roles, pipCounts, srcCounts, brInfo, synInfo).map(function(n) {
+    return '<div style="font-size:11px;line-height:1.45;color:#e4e4e7;background:#1c1c24;padding:7px 9px;border-radius:6px;margin-bottom:5px;">' + n + '</div>';
+  }).join('');
   const brColors = { 1: '#9ca3af', 2: '#10b981', 3: '#3b82f6', 4: '#f59e0b', 5: '#ec4899' };
   const hdr = '<div style="display:flex;justify-content:space-between;align-items:center;background:#1c1c24;padding:8px 10px;border-radius:8px;margin-bottom:10px;gap:6px;"><div><div style="font-size:10px;color:#a78bfa;font-weight:bold;">BRACKET</div><div style="font-size:14px;font-weight:bold;color:' + brColors[brInfo.br] + ';">' + brInfo.label + '</div></div><div style="text-align:center;"><div style="font-size:10px;color:#a78bfa;font-weight:bold;">SYNERGY / SCORE</div><div style="font-size:14px;font-weight:bold;color:#10b981;">' + synInfo.pct + '% • ' + score + '/100</div></div><div style="text-align:right;font-size:11px;color:#9ca3af;"><div>Avg MV: <b style="color:#fff;">' + avgNoLand + '</b></div><div>Lands: <b style="color:#10b981;">' + lands + '</b>/' + total + '</div></div></div>';
   const sec = function(title, body) { return '<div style="font-size:10px;color:#a78bfa;font-weight:bold;margin-bottom:4px;">' + title + '</div>' + body; };
-  box.innerHTML = syncBanner + hdr + sec('MANA CURVE (NON-LAND)', '<div style="display:flex;gap:4px;margin-bottom:10px;">' + bars + '</div>') + sec('DECK ROLES (TAP BAR TO INSPECT CARDS)', '<div style="margin-bottom:10px;">' + roleGraph + '</div>') + (pipGraph ? sec('COLORED PIPS VS. MANA SOURCES', '<div style="margin-bottom:10px;">' + pipGraph + '</div>') : '') + sec('CARD TYPE BREAKDOWN', '<div style="margin-bottom:10px;">' + typeGraph + '</div>') + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span style="font-size:10px;color:#a78bfa;font-weight:bold;">SAMPLE OPENING HANDS</span><button type="button" style="padding:3px 8px;font-size:10px;background:#282834;" onclick="dealSampleHands(true)">Re-Deal 3</button></div><div style="margin-bottom:10px;">' + handsHtml + '</div>' + sec('WHY THESE RECOMMENDATIONS', adviceHtml);
+  box.innerHTML = syncBanner + hdr
+    + sec('MANA CURVE (NON-LAND)', '<div style="display:flex;gap:4px;margin-bottom:10px;">' + bars + '</div>')
+    + sec('DECK ROLES (TAP BAR TO INSPECT CARDS)', '<div style="margin-bottom:10px;">' + roleGraph + '</div>')
+    + (pipGraph ? sec('COLORED PIPS VS. MANA SOURCES', '<div style="margin-bottom:10px;">' + pipGraph + '</div>') : '')
+    + sec('CARD TYPE BREAKDOWN', '<div style="margin-bottom:10px;">' + typeGraph + '</div>')
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><span style="font-size:10px;color:#a78bfa;font-weight:bold;">SAMPLE OPENING HANDS</span><button type="button" style="padding:3px 8px;font-size:10px;background:#282834;" onclick="dealSampleHands(true)">Re-Deal 3</button></div><div style="margin-bottom:10px;">' + handsHtml + '</div>'
+    + sec('WHY THESE RECOMMENDATIONS', adviceHtml);
 }
