@@ -2,7 +2,7 @@
 <html>
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>DeckForge V8</title>
+  <title>DeckForge V15</title>
   <style>
     * { box-sizing: border-box; }
     body { font-family: system-ui, sans-serif; background: #121216; color: #f4f4f6; margin: 0; padding: 12px 12px 72px; }
@@ -36,7 +36,7 @@
   </style>
 </head>
 <body>
-  <h3 style="margin:0 0 12px;">DeckForge <span style="color:#8b5cf6">V8</span></h3>
+  <h3 style="margin:0 0 12px;">DeckForge <span style="color:#8b5cf6">V15</span></h3>
 
   <div id="tab1">
     <form class="bar" onsubmit="doSearch(event)">
@@ -216,7 +216,7 @@
 
       <div id="colImportBox" class="fbox hide">
         <div style="font-size:12px;color:#a78bfa;margin-bottom:6px;font-weight:bold;">Upload ManaBox CSV (Auto-Splits Folders & Decks):</div>
-        <input type="file" accept=".csv,.txt" style="width:100%;margin-bottom:8px;padding:6px;" onchange="handleCsvFile(this,'folders')" />
+        <input type="file" accept="*/*" style="width:100%;margin-bottom:8px;padding:6px;" onchange="handleCsvFile(this,'folders')" />
         <textarea id="colImpTxt" rows="4" style="width:100%;margin-bottom:6px;" placeholder="Or paste ManaBox CSV / Text with // Folder Name headers..."></textarea>
         <button id="colImpBtn" style="width:100%;background:#10b981;" onclick="runBulkImport('folders')">Import Pasted Text / CSV</button>
         <div id="colImpStatus" style="font-size:12px;color:#10b981;margin-top:6px;"></div>
@@ -235,11 +235,8 @@
     <button id="n3" onclick="showTab(3)">Collection</button>
   </nav>
 
-        <script src="core.js?v=8"></script>
+  <script src="core.js?v=8"></script>
   <script src="filters.js?v=8"></script>
-  <script src="importer.js?v=14"></script>
+  <script src="importer.js?v=15"></script>
 </body>
 </html>
-
-
-
