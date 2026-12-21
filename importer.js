@@ -33,40 +33,38 @@ function splitCsvRow(line, sep) {
   out.push(cur.trim());
   return out;
 }
-async function readFileAndroidSafe(file) {
-  try {
-    const respTxt = await new Response(file).text();
-    if (respTxt && respTxt.trim().length > 0) return respTxt;
-  } catch (e) {}
-  if (file.text) {
-    try {
-      const txt = await file.text();
-      if (txt && txt.trim().length > 0) return txt;
-    } catch (e) {}
-  }
+function readFileAsBuffer(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = e => resolve((e.target && e.target.result) || '');
-    reader.onerror = () => reject(new Error('Browser blocked file read'));
-    reader.readAsText(file);
+    reader.onload = () => {
+      try {
+        const dec = new TextDecoder('utf-8');
+        resolve(dec.decode(reader.result));
+      } catch (e) {
+        reject(e);
+      }
+    };
+    reader.onerror = () => reject(new Error('FileReader error'));
+    reader.readAsArrayBuffer(file);
   });
 }
 
 async function handleCsvFile(inputEl, target) {
+  setImpStatus(target, 'Picker returned. Checking file...');
   const file = inputEl && inputEl.files && inputEl.files.at(0);
   if (!file) {
-    setImpStatus(target, 'No file received. Save CSV to phone Downloads first.');
+    setImpStatus(target, 'Android returned 0 files. Copy/paste CSV text into box below.');
     return;
   }
-  setImpStatus(target, 'Reading ' + file.name + ' (' + file.size + ' bytes)...');
+  setImpStatus(target, 'Selected: ' + file.name + ' (' + file.size + ' bytes)');
   try {
-    let text = await readFileAndroidSafe(file);
+    let text = '';
+    try { text = await readFileAsBuffer(file); } catch (e) {}
     if (!text || !text.trim()) {
-      await new Promise(r => setTimeout(r, 500));
-      text = await readFileAndroidSafe(file);
+      try { text = await file.text(); } catch (e) {}
     }
     if (!text || !text.trim()) {
-      setImpStatus(target, 'Error: 0 bytes returned from Drive. Save CSV to Downloads folder first.');
+      setImpStatus(target, 'File is 0 bytes (Drive virtual file). Open CSV in a text viewer, Copy All, and paste below.');
       return;
     }
     const boxId = target === 'decks' ? 'deckImpTxt' : 'colImpTxt';
@@ -138,7 +136,7 @@ async function runBulkImport(target) {
     return;
   }
   if (!el || !el.value.trim()) {
-    setImpStatus(target, 'Paste text or choose a CSV file first.');
+    setImpStatus(target, 'No text or file found (Android cleared file picker). Paste CSV text above.');
     return;
   }
   await processImportString(el.value, target);
@@ -193,3 +191,6 @@ function exportDeckText() {
   const txt = list.map(c => c.count + ' ' + c.name).join('\n');
   navigator.clipboard.writeText(txt).then(() => alert('Deck copied!'));
 }
+
+setImpStatus('folders', 'Importer V26 ready.');
+setImpStatus('decks', 'Importer V26 ready.');
