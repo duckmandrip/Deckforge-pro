@@ -8,9 +8,9 @@ function splitCsvRow(line, sep) {
   const out = new Array();
   let cur = '', inQ = false;
   for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
+    const ch = line.at(i);
     if (ch === '"') {
-      if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
+      if (inQ && line.at(i + 1) === '"') { cur += '"'; i++; }
       else { inQ = !inQ; }
     } else if (ch === sep && !inQ) {
       out.push(cur.trim());
@@ -28,31 +28,31 @@ function parseImportData(rawText, defaultTarget) {
   const lines = clean.split(/\r?\n/).filter(l => l.trim().length > 0);
   if (!lines.length) return new Array();
 
-  const first = lines[0];
+  const first = lines.at(0);
   let sep = ',';
   if (first.split('\t').length > first.split(',').length) sep = '\t';
   else if (first.split(';').length > first.split(',').length) sep = ';';
 
-  const isCsv = first.includes(sep);
-  if (isCsv) {
+  if (first.includes(sep)) {
     const headers = splitCsvRow(first, sep).map(h => h.replace(/^"|"$/g, '').trim().toLowerCase());
     const nameIdx = headers.findIndex(h => h === 'name' || h === 'card name');
     const qtyIdx = headers.findIndex(h => h === 'quantity' || h === 'count');
-    const binderIdx = headers.findIndex(h => h === 'binder name' || h === 'binder' || h === 'folder');
-    const typeIdx = headers.findIndex(h => h === 'binder type' || h === 'type');
+    const binderIdx = headers.findIndex(h => h === 'binder name' || h === 'binder' || h === 'folder name' || h === 'folder' || h === 'deck name' || h === 'deck');
+    const typeIdx = headers.findIndex(h => h === 'binder type' || h === 'list type' || h === 'category');
     const cmdrIdx = headers.findIndex(h => h === 'commander' || h === 'is commander');
 
     if (nameIdx > -1) {
       const items = new Array();
       for (let i = 1; i < lines.length; i++) {
-        const cols = splitCsvRow(lines[i], sep);
-        const name = cols[nameIdx];
+        const cols = splitCsvRow(lines.at(i), sep);
+        const name = cols.at(nameIdx);
         if (!name) continue;
-        const count = qtyIdx > -1 ? (parseInt(cols[qtyIdx], 10) || 1) : 1;
-        const groupName = (binderIdx > -1 && cols[binderIdx]) ? cols[binderIdx] : 'Imported Binder';
-        const bType = typeIdx > -1 ? (cols[typeIdx] || '').toLowerCase() : '';
-        const isDeck = bType.includes('deck');
-        const isCmdr = cmdrIdx > -1 && (cols[cmdrIdx] || '').toLowerCase() === 'true';
+        const count = qtyIdx > -1 ? (parseInt(cols.at(qtyIdx), 10) || 1) : 1;
+        const rawGroup = binderIdx > -1 ? cols.at(binderIdx).trim() : '';
+        const groupName = rawGroup || (defaultTarget === 'decks' ? state.curDeck : state.curFolder);
+        const bType = typeIdx > -1 ? (cols.at(typeIdx) || '').trim().toLowerCase() : '';
+        const isDeck = bType === 'deck' || bType.includes('deck') || (typeIdx === -1 && defaultTarget === 'decks');
+        const isCmdr = cmdrIdx > -1 && (cols.at(cmdrIdx) || '').trim().toLowerCase() === 'true';
         items.push({ name, count, groupName, isDeck, isCmdr });
       }
       return items;
@@ -72,14 +72,14 @@ function parseImportData(rawText, defaultTarget) {
     nextIsCmdr = false;
     const stripped = line.replace(/\*[^*]+\*/g, '').replace(/\([^)]+\)\s*\S*/g, '').trim();
     const m = stripped.match(/^(\d+)x?\s+(.+)$/i);
-    const count = m ? parseInt(m[1], 10) : 1;
-    const name = (m ? m[2] : stripped).trim();
+    const count = m ? parseInt(m.at(1), 10) : 1;
+    const name = (m ? m.at(2) : stripped).trim();
     if (name) parsed.push({ name, count, groupName: curGroup, isDeck: curIsDeck, isCmdr });
   });
   return parsed;
 }
 function handleCsvFile(inputEl, target) {
-  const file = inputEl.files && inputEl.files[0];
+  const file = inputEl.files && inputEl.files.at(0);
   if (!file) return;
   const stId = target === 'decks' ? 'deckImpStatus' : 'colImpStatus';
   const st = document.getElementById(stId);
