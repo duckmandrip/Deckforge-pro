@@ -1,4 +1,10 @@
-let arena = { active: false, turn: 1, seat: 0, phase: 'Main 1', curtain: false, xpAwarded: false, winReason: 'life', inspectMode: false, opts: {}, players: new Array(), log: new Array(), targetSeat: 1, pendingStack: null, scryCards: new Array() };
+let arena = {
+  active: false, turn: 1, seat: 0, phase: 'Main 1', curtain: false,
+  xpAwarded: false, winReason: 'life', inspectMode: false, opts: {},
+  players: new Array(), log: new Array(), targetSeat: 1,
+  pendingStack: null, scryCards: new Array(), holdPriority: false,
+  aiPaused: false, viewSeat: -1
+};
 function makeArenaCard(raw, isCmd) {
   const t = raw.type || raw.type_line || '', o = raw.oracle || raw.oracle_text || '';
   const isPw = /planeswalker/i.test(t);
@@ -10,7 +16,7 @@ function makeArenaCard(raw, isCmd) {
     pow: parseInt(raw.power, 10) || 2, tgh: parseInt(raw.toughness, 10) || 2,
     loyalty: isPw ? (parseInt(raw.loyalty, 10) || 4) : 0,
     counters: 0, minusCnt: 0, chargeCnt: 0, shieldCnt: 0,
-    tempPow: 0, tempTgh: 0, tapped: false, sick: /creature/i.test(t) && !/haste/i.test(o)
+    tempPow: 0, tempTgh: 0, tapped: false, sick: /creature/i.test(t) && !/haste/i.test(o), pwUsed: false
   };
 }
 function arenaLog(msg) {
@@ -26,7 +32,8 @@ function drawArenaCards(pIdx, n) {
   if (typeof playArenaFx === 'function') playArenaFx('draw');
 }
 function countAvailMana(pIdx) {
-  const p = arena.players.at(pIdx); let m = p.floatMana || 0;
+  const p = arena.players.at(pIdx); let m = (p && p.floatMana) || 0;
+  if (!p) return 0;
   p.bf.forEach(function(c) {
     if (c.tapped) return;
     if (c.isLand || (!c.sick && /\{t\}:\s*add/i.test(c.oracle))) m += /\{c\}\{c\}|two mana/i.test(c.oracle) ? 2 : 1;
@@ -43,7 +50,37 @@ function tapManaForCost(pIdx, cost) {
     }
   });
 }
-function dealPlayerDamage(tIdx, dmg, src, isCmdHit) {
+function activateBattlefieldCard(pIdx, bfIdx) {
+  const p = arena.players.at(pIdx), c = p && p.bf.at(bfIdx);
+  if (!c) return 'Invalid card.';
+  if (c.isPw) {
+    if (c.pwUsed) return c.name + ' already used loyalty this turn.';
+    c.pwUsed = true; c.loyalty++; drawArenaCards(pIdx, 1);
+    arenaLog('✨ ' + c.name + ' (+1 Loyalty) draws 1.'); return '';
+  }
+  const abMatch = c.oracle.match(/^([^\n:]+):\s*([^\n]+)/m);
+  if (!abMatch) return 'No activated ability (switch Tap Mode to Counters to mark counters).';
+  const costStr = abMatch.at(1).toLowerCase(), effStr = abMatch.at(2).toLowerCase();
+  const needsTap = costStr.includes('{t}');
+  if (needsTap && c.tapped) return c.name + ' is already tapped.';
+  if (needsTap && c.isCreature && c.sick) return c.name + ' has summoning sickness.';
+  const manaMatch = costStr.match(/\{(\d+)\}/), manaCost = manaMatch ? parseInt(manaMatch.at(1), 10) : 0;
+  if (manaCost !== Math.min(manaCost, countAvailMana(pIdx))) return 'Need ' + manaCost + ' mana.';
+  if (costStr.includes('sacrifice') && !/sacrifice a creature/.test(costStr)) { p.bf.splice(bfIdx, 1); sendToGy(pIdx, c); }
+  else if (needsTap) c.tapped = true;
+  if (manaCost) tapManaForCost(pIdx, manaCost);
+  if (/add \{c\}\{c\}|two mana/.test(effStr)) p.floatMana = (p.floatMana || 0) + 2;
+  else if (/add \{|add one mana/.test(effStr)) p.floatMana = (p.floatMana || 0) + 1;
+  else if (/draw a card/.test(effStr)) drawArenaCards(pIdx, 1);
+  else if (/create a 1\/1/.test(effStr)) createArenaToken(pIdx, 'Soldier', 1, 1, '');
+  else if (/gain \d+ life/.test(effStr)) p.life += 2;
+  else if (/deals 1 damage/.test(effStr)) {
+    const t = arena.targetSeat !== pIdx ? arena.targetSeat : arena.players.findIndex(function(x, i) { return i !== pIdx && !x.dead; });
+    if (t !== -1) dealPlayerDamage(t, 1, c.name);
+  }
+  arenaLog('⚡ ' + p.name + ' activates ' + c.name + '.'); return '';
+}
+function dealPlayerDamage(tIdx, dmg, src) {
   const t = arena.players.at(tIdx); if (!t || t.dead || !dmg) return;
   t.life -= dmg; t.hitFlash = true;
   if (arena.opts && arena.opts.thg) { const mate = arena.players.at(tIdx ^ 1); if (mate) mate.life = t.life; }
@@ -88,8 +125,9 @@ function resolveArenaSpell(pIdx, spell) {
   const p = arena.players.at(pIdx), o = spell.oracle.toLowerCase();
   if (typeof playArenaFx === 'function') playArenaFx('cast');
   if (typeof recordTelemetryCast === 'function') recordTelemetryCast(p.deckName, spell.name);
-  arenaLog('🪄 ' + p.name + ' casts ' + spell.name + '.');
+  arenaLog('🪄 ' + p.name + ' resolves ' + spell.name + '.');
   fireTriggers(pIdx, 'cast_spell', spell);
+  if (/counter target/.test(o) && arena.pendingStack) { arenaLog('🚫 ' + spell.name + ' countered the stack!'); arena.pendingStack = null; p.gy.push(spell); return; }
   if (/scry 1|scry 2/.test(o) && p.isHuman && p.lib.length) arena.scryCards = p.lib.splice(-Math.min(2, p.lib.length));
   if (/search your library for.*basic land|put a land card.*onto the battlefield/.test(o)) {
     const lIdx = p.lib.findIndex(function(c) { return c.isLand; });
@@ -101,47 +139,34 @@ function resolveArenaSpell(pIdx, spell) {
     const oppIdx = arena.players.findIndex(function(pl, i) { return i !== pIdx && !pl.dead && pl.bf.some(function(c) { return c.isCreature; }); });
     if (oppIdx !== -1) { const tgt = arena.players.at(oppIdx).bf.find(function(c) { return c.isCreature; }); arena.players.at(oppIdx).bf.splice(arena.players.at(oppIdx).bf.indexOf(tgt), 1); sendToGy(oppIdx, tgt); arenaLog('🎯 ' + spell.name + ' removes ' + tgt.name + '.'); }
   }
-  if (/destroy all creatures/.test(o)) {
-    arena.players.forEach(function(pl, idx) { pl.bf = pl.bf.filter(function(c) { if (!c.isCreature) return true; sendToGy(idx, c); return false; }); });
-    arenaLog('🔥 Board wipe resolves!');
-  }
+  if (/destroy all creatures/.test(o)) { arena.players.forEach(function(pl, idx) { pl.bf = pl.bf.filter(function(c) { if (!c.isCreature) return true; sendToGy(idx, c); return false; }); }); arenaLog('🔥 Board wipe!'); }
   if (/get \+3\/\+3/.test(o)) p.bf.forEach(function(c) { if (c.isCreature) { c.tempPow += 3; c.tempTgh += 3; } });
-  if (/deals 3 damage to any target/.test(o)) {
-    const opp = arena.players.findIndex(function(pl, i) { return i !== pIdx && !pl.dead; });
-    if (opp !== -1) dealPlayerDamage(opp, 3, spell.name);
-  }
+  if (/deals 3 damage to any target/.test(o)) { const opp = arena.players.findIndex(function(pl, i) { return i !== pIdx && !pl.dead; }); if (opp !== -1) dealPlayerDamage(opp, 3, spell.name); }
   if (spell.isPerm) { p.bf.push(spell); fireTriggers(pIdx, 'etb', spell); } else p.gy.push(spell);
 }
 function sendToGy(pIdx, c) {
   const p = arena.players.at(pIdx);
-  if (c.shieldCnt) { c.shieldCnt--; arenaLog('🛡️ Shield counter saved ' + c.name + '!'); p.bf.push(c); return; }
+  if (c.shieldCnt) { c.shieldCnt--; arenaLog('🛡️ Shield saved ' + c.name + '!'); p.bf.push(c); return; }
   if (c.isCmd) { p.cmdOnBf = false; arenaLog('👑 ' + c.name + ' returns to Command Zone.'); }
   else if (!c.name.endsWith('Token')) p.gy.push(c);
   fireTriggers(pIdx, 'dies', c);
 }
 function resolveCombat(aIdx, dIdx, atks, bMap) {
-  const atkP = arena.players.at(aIdx), defP = arena.players.at(dIdx);
-  let unblocked = 0, lifeGained = 0;
+  const atkP = arena.players.at(aIdx), defP = arena.players.at(dIdx); let unblocked = 0, lifeGained = 0;
   atks.forEach(function(a) {
     if (!/vigilance/i.test(a.oracle)) a.tapped = true;
-    const net = a.counters - (a.minusCnt || 0);
-    const aPow = Math.max(0, a.pow + net + a.tempPow), aTgh = a.tgh + net + a.tempTgh;
+    const net = a.counters - (a.minusCnt || 0), aPow = Math.max(0, a.pow + net + a.tempPow), aTgh = a.tgh + net + a.tempTgh;
     const aDt = /deathtouch/i.test(a.oracle), aFs = /first strike|double strike/i.test(a.oracle), aLl = /lifelink/i.test(a.oracle);
     if (aLl) lifeGained += aPow;
     const b = bMap[a.uid];
     if (b && !(/flying/i.test(a.oracle) && !/(flying|reach)/i.test(b.oracle))) {
-      const bNet = b.counters - (b.minusCnt || 0);
-      const bPow = Math.max(0, b.pow + bNet + b.tempPow), bTgh = b.tgh + bNet + b.tempTgh;
+      const bNet = b.counters - (b.minusCnt || 0), bPow = Math.max(0, b.pow + bNet + b.tempPow), bTgh = b.tgh + bNet + b.tempTgh;
       const bLethal = (aDt && aPow !== 0) || Math.max(aPow, bTgh) === aPow;
       const aLethal = (!(aFs && bLethal)) && ((/deathtouch/i.test(b.oracle) && bPow !== 0) || Math.max(bPow, aTgh) === bPow);
       if (bLethal) { defP.bf.splice(defP.bf.indexOf(b), 1); sendToGy(dIdx, b); }
       if (aLethal) { atkP.bf.splice(atkP.bf.indexOf(a), 1); sendToGy(aIdx, a); }
       if (/trample/i.test(a.oracle) && aPow !== Math.min(aPow, bTgh)) unblocked += (aPow - bTgh);
-    } else {
-      unblocked += aPow;
-      if (a.isCmd) defP.cmdDmg[aIdx] = (defP.cmdDmg[aIdx] || 0) + aPow;
-      if (/infect|toxic/i.test(a.oracle)) defP.poison = (defP.poison || 0) + 1;
-    }
+    } else { unblocked += aPow; if (a.isCmd) defP.cmdDmg[aIdx] = (defP.cmdDmg[aIdx] || 0) + aPow; if (/infect|toxic/i.test(a.oracle)) defP.poison = (defP.poison || 0) + 1; }
   });
   if (lifeGained) { atkP.life += lifeGained; arenaLog('💖 ' + atkP.name + ' gains ' + lifeGained + ' Lifelink life.'); }
   if (unblocked) { dealPlayerDamage(dIdx, unblocked, atkP.name + ' combat'); fireTriggers(aIdx, 'combat_dmg', atks.at(0)); }
