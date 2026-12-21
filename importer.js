@@ -18,21 +18,24 @@ function splitCsvLine(line, sep) {
 }
 
 function parseManaBoxCsv(raw) {
-  const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const cleanRaw = raw.replace(/^\uFEFF/, '');
+  const lines = cleanRaw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   if (lines.length < 2) return new Array();
+
   const sep = lines.at(0).includes(';') ? ';' : ',';
-  const headers = splitCsvLine(lines.at(0), sep).map(h => h.replace(/^"|"$/g, '').toLowerCase());
-  const nameIdx = headers.findIndex(h => h === 'name' || h === 'card name');
-  const qtyIdx = headers.findIndex(h => h === 'quantity' || h === 'count');
-  const binderIdx = headers.findIndex(h => h === 'binder name' || h === 'folder' || h === 'list');
-  const typeIdx = headers.findIndex(h => h === 'binder type' || h === 'type');
+  const headers = splitCsvLine(lines.at(0), sep).map(h => h.replace(/^"|"$/g, '').trim().toLowerCase());
+
+  const nameIdx = headers.findIndex(h => h === 'name' || h === 'card name' || h === 'card');
+  const qtyIdx = headers.findIndex(h => h === 'quantity' || h === 'count' || h === 'qty');
+  const binderIdx = headers.findIndex(h => h === 'binder name' || h === 'binder' || h === 'folder' || h === 'list' || h === 'deck');
+  const typeIdx = headers.findIndex(h => h === 'binder type' || h === 'type' || h === 'category');
   const cmdrIdx = headers.findIndex(h => h === 'commander' || h === 'is commander');
 
   if (nameIdx === -1) return new Array();
   const items = new Array();
 
   for (let i = 1; i < lines.length; i++) {
-    const cols = splitCsvLine(lines.at(i), sep).map(c => c.replace(/^"|"$/g, ''));
+    const cols = splitCsvLine(lines.at(i), sep).map(c => c.replace(/^"|"$/g, '').trim());
     const name = cols.at(nameIdx);
     if (!name) continue;
     const count = qtyIdx > -1 ? (parseInt(cols.at(qtyIdx), 10) || 1) : 1;
@@ -46,12 +49,13 @@ function parseManaBoxCsv(raw) {
 }
 
 function parseDeckText(raw, defaultTarget) {
-  const firstLine = (raw.split(/\r?\n/).at(0) || '').toLowerCase();
-  if ((firstLine.includes(',') || firstLine.includes(';')) && (firstLine.includes('name') || firstLine.includes('quantity'))) {
-    return parseManaBoxCsv(raw);
+  const cleanRaw = raw.replace(/^\uFEFF/, '');
+  const firstLine = (cleanRaw.split(/\r?\n/).at(0) || '').toLowerCase();
+  if ((firstLine.includes(',') || firstLine.includes(';')) && (firstLine.includes('name') || firstLine.includes('quantity') || firstLine.includes('binder'))) {
+    return parseManaBoxCsv(cleanRaw);
   }
 
-  const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const lines = cleanRaw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   const parsed = new Array();
   let nextIsCmdr = false;
   let curGroup = defaultTarget === 'decks' ? state.curDeck : state.curFolder;
@@ -107,11 +111,16 @@ async function runBulkImport(target) {
   const stId = target === 'decks' ? 'deckImpStatus' : 'colImpStatus';
   const btnId = target === 'decks' ? 'deckImpBtn' : 'colImpBtn';
 
-  const entries = parseDeckText(document.getElementById(txtId).value, target);
+  const rawVal = document.getElementById(txtId).value;
+  const entries = parseDeckText(rawVal, target);
   const st = document.getElementById(stId);
   const btn = document.getElementById(btnId);
 
-  if (!entries.length) { st.textContent = 'Could not read cards. Check CSV header or paste text.'; return; }
+  if (!entries.length) {
+    const preview = (rawVal.split(/\r?\n/).at(0) || '').slice(0, 60);
+    st.textContent = `Could not read header: "${preview}"`;
+    return;
+  }
   btn.disabled = true;
 
   const uniqueNames = Array.from(new Set(entries.map(e => e.name)));
