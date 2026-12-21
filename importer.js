@@ -17,37 +17,52 @@ function splitCsvLine(line, sep) {
   return cols;
 }
 
-function parseManaBoxCsv(raw) {
+function parseManaBoxCsv(raw, defaultTarget) {
   const clean = raw.replace(/\u0000/g, '').replace(/^\uFEFF/, '');
   const lines = clean.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-  if (lines.length < 2) return new Array();
+  if (!lines.length) return new Array();
 
   const first = lines.at(0);
   let sep = ',';
   if (first.split('\t').length > first.split(',').length) sep = '\t';
   else if (first.split(';').length > first.split(',').length) sep = ';';
 
-  const headers = splitCsvLine(first, sep).map(h => h.replace(/["'\uFEFF]/g, '').trim().toLowerCase());
+  const row0 = splitCsvLine(first, sep).map(h => h.replace(/["'\uFEFF]/g, '').trim().toLowerCase());
+  const hasHeader = row0.some(h => h.includes('name') || h.includes('quant') || h.includes('binder') || h.includes('set') || h.includes('scryfall'));
 
-  let nameIdx = headers.findIndex(h => h === 'name' || h === 'card name' || h === 'card');
-  if (nameIdx === -1) nameIdx = headers.findIndex(h => h.includes('name') && !h.includes('binder') && !h.includes('set') && !h.includes('folder'));
-  const qtyIdx = headers.findIndex(h => h.includes('quant') || h === 'count' || h === 'qty');
-  const binderIdx = headers.findIndex(h => h === 'binder name' || h === 'binder' || h === 'folder name' || h === 'folder' || h === 'list' || h === 'deck name');
-  const typeIdx = headers.findIndex(h => h === 'binder type' || h === 'list type' || h === 'category');
-  const cmdrIdx = headers.findIndex(h => h.includes('commander'));
+  let nameIdx = row0.findIndex(h => h === 'name' || h === 'card name' || h === 'card');
+  if (nameIdx === -1) nameIdx = row0.findIndex(h => h.includes('name') && !h.includes('binder') && !h.includes('set') && !h.includes('folder'));
+  let qtyIdx = row0.findIndex(h => h.includes('quant') || h === 'count' || h === 'qty');
+  let binderIdx = row0.findIndex(h => h.includes('binder name') || h === 'binder' || h === 'folder' || h === 'list' || h === 'deck');
+  let typeIdx = row0.findIndex(h => h.includes('binder type') || h === 'type' || h === 'category');
+  let cmdrIdx = row0.findIndex(h => h.includes('commander'));
+
+  if (!hasHeader) {
+    // Fallback if no header row exists: guess columns by content
+    if (row0.length >= 4 && (row0.at(1) === 'binder' || row0.at(1) === 'deck')) {
+      binderIdx = 0; typeIdx = 1; nameIdx = 2;
+      qtyIdx = row0.findIndex((v, idx) => idx > 2 && /^\d+$/.test(v));
+    } else if (/^\d+$/.test(row0.at(0))) {
+      qtyIdx = 0; nameIdx = 1;
+    } else {
+      nameIdx = 0;
+      qtyIdx = row0.findIndex((v, idx) => idx > 0 && /^\d+$/.test(v));
+    }
+  }
 
   if (nameIdx === -1) return new Array();
   const items = new Array();
+  const startRow = hasHeader ? 1 : 0;
 
-  for (let i = 1; i < lines.length; i++) {
+  for (let i = startRow; i < lines.length; i++) {
     const cols = splitCsvLine(lines.at(i), sep).map(c => c.replace(/^"|"$/g, '').trim());
     const name = cols.at(nameIdx);
     if (!name) continue;
     const count = qtyIdx > -1 ? (parseInt(cols.at(qtyIdx), 10) || 1) : 1;
     const rawGroup = binderIdx > -1 ? cols.at(binderIdx) : '';
-    const groupName = rawGroup || 'Imported Binder';
+    const groupName = rawGroup || (defaultTarget === 'decks' ? state.curDeck : state.curFolder);
     const bType = typeIdx > -1 ? (cols.at(typeIdx) || '').toLowerCase() : '';
-    const isDeck = bType.includes('deck');
+    const isDeck = bType ? bType.includes('deck') : (defaultTarget === 'decks');
     const isCmdr = cmdrIdx > -1 && (cols.at(cmdrIdx) || '').toLowerCase() === 'true';
     items.push({ name, count, groupName, isDeck, isCmdr });
   }
@@ -56,9 +71,9 @@ function parseManaBoxCsv(raw) {
 
 function parseDeckText(raw, defaultTarget) {
   const cleanRaw = raw.replace(/\u0000/g, '').replace(/^\uFEFF/, '').trim();
-  const firstLine = (cleanRaw.split(/\r?\n/).at(0) || '').toLowerCase();
+  const firstLine = (cleanRaw.split(/\r?\n/).at(0) || '');
   if (firstLine.includes(',') || firstLine.includes(';') || firstLine.includes('\t')) {
-    const csvRes = parseManaBoxCsv(cleanRaw);
+    const csvRes = parseManaBoxCsv(cleanRaw, defaultTarget);
     if (csvRes.length) return csvRes;
   }
 
@@ -117,8 +132,8 @@ async function runBulkImport(target) {
   const btn = document.getElementById(btnId);
 
   if (!entries.length) {
-    const cleanPreview = rawVal.replace(/\u0000/g, '').trim().slice(0, 80);
-    st.textContent = `Unrecognized format: "${cleanPreview}"`;
+    const lines = rawVal.replace(/\u0000/g, '').trim().split(/\r?\n/);
+    st.textContent = `Unrecognized. Line 1: "${(lines.at(0)||'').slice(0,50)}" | Line 2: "${(lines.at(1)||'').slice(0,50)}"`;
     return;
   }
   btn.disabled = true;
