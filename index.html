@@ -2,15 +2,16 @@
 <html>
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>DeckForge V4</title>
+  <title>DeckForge V5</title>
   <style>
     * { box-sizing: border-box; }
     body { font-family: system-ui, sans-serif; background: #121216; color: #f4f4f6; margin: 0; padding: 12px 12px 72px; }
-    .bar { display: flex; gap: 6px; margin-bottom: 10px; }
-    input, select { flex: 1; background: #1c1c24; color: #fff; border: 1px solid #2e2e3a; border-radius: 10px; padding: 10px; font-size: 14px; min-width: 0; }
-    button { background: #8b5cf6; color: #fff; border: none; border-radius: 10px; padding: 10px 14px; font-weight: bold; cursor: pointer; }
+    .bar { display: flex; gap: 6px; margin-bottom: 8px; }
+    input, select { flex: 1; background: #1c1c24; color: #fff; border: 1px solid #2e2e3a; border-radius: 10px; padding: 9px; font-size: 13px; min-width: 0; }
+    button { background: #8b5cf6; color: #fff; border: none; border-radius: 10px; padding: 9px 12px; font-weight: bold; cursor: pointer; }
     .fbox { background: #1c1c24; border: 1px solid #2e2e3a; border-radius: 12px; padding: 10px; margin-bottom: 10px; }
-    .cchips { display: flex; gap: 6px; margin-bottom: 8px; }
+    .adv-box { border-top: 1px solid #2e2e3a; padding-top: 8px; margin-top: 8px; }
+    .cchips { display: flex; gap: 5px; margin-bottom: 8px; }
     .cchip { flex: 1; background: #121216; border: 1px solid #2e2e3a; color: #9ca3af; padding: 7px 0; border-radius: 8px; font-size: 12px; }
     .cchip.on { background: #8b5cf6; border-color: #a78bfa; color: #fff; }
     .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -31,24 +32,28 @@
   </style>
 </head>
 <body>
-  <h3 style="margin:0 0 12px;">DeckForge <span style="color:#8b5cf6">V4</span></h3>
+  <h3 style="margin:0 0 12px;">DeckForge <span style="color:#8b5cf6">V5</span></h3>
 
   <div id="tab1">
     <form class="bar" onsubmit="doSearch(event)">
-      <input id="q" placeholder="Name or leave blank for filters..." />
-      <button type="button" style="background:#282834;padding:10px;" onclick="toggleFilterBox()">Filters</button>
+      <input id="q" placeholder="Card name or blank for filters..." />
+      <button type="button" style="background:#282834;" onclick="toggleFilterBox()">Filters</button>
       <button id="sbtn">Go</button>
     </form>
 
     <div id="filterBox" class="fbox hide">
-      <div class="cchips">
-        <button type="button" class="cchip" onclick="toggleColor('w',this)">W</button>
-        <button type="button" class="cchip" onclick="toggleColor('u',this)">U</button>
-        <button type="button" class="cchip" onclick="toggleColor('b',this)">B</button>
-        <button type="button" class="cchip" onclick="toggleColor('r',this)">R</button>
-        <button type="button" class="cchip" onclick="toggleColor('g',this)">G</button>
-        <button type="button" class="cchip" onclick="toggleColor('c',this)">C</button>
+      <div class="bar">
+        <div class="cchips" style="flex:1;margin-bottom:0;">
+          <button type="button" class="cchip" onclick="toggleColor('w',this)">W</button>
+          <button type="button" class="cchip" onclick="toggleColor('u',this)">U</button>
+          <button type="button" class="cchip" onclick="toggleColor('b',this)">B</button>
+          <button type="button" class="cchip" onclick="toggleColor('r',this)">R</button>
+          <button type="button" class="cchip" onclick="toggleColor('g',this)">G</button>
+          <button type="button" class="cchip" onclick="toggleColor('c',this)">C</button>
+        </div>
+        <button type="button" id="idModeBtn" style="background:#282834;font-size:11px;padding:0 10px;" onclick="toggleIdMode()">Exact Color (>=)</button>
       </div>
+
       <div class="bar">
         <select id="fType">
           <option value="">Type: Any</option>
@@ -70,8 +75,18 @@
           <option value="5">5 Mana</option>
           <option value="6+">6+ Mana</option>
         </select>
+        <select id="fFormat">
+          <option value="">Format: Any</option>
+          <option value="commander">Commander</option>
+          <option value="standard">Standard</option>
+          <option value="modern">Modern</option>
+          <option value="pioneer">Pioneer</option>
+          <option value="pauper">Pauper</option>
+          <option value="legacy">Legacy</option>
+        </select>
       </div>
-      <div class="bar" style="margin-bottom:0;">
+
+      <div class="bar">
         <select id="fRarity">
           <option value="">Rarity: Any</option>
           <option value="common">Common</option>
@@ -79,12 +94,70 @@
           <option value="rare">Rare</option>
           <option value="mythic">Mythic</option>
         </select>
-        <select id="fOwned">
-          <option value="">Owned: All Cards</option>
-          <option value="owned">Owned Only</option>
-          <option value="unowned">Not Owned Only</option>
+        <select id="fPrice">
+          <option value="">Price: Any</option>
+          <option value="1">Under $1</option>
+          <option value="5">Under $5</option>
+          <option value="10">Under $10</option>
+          <option value="25">Under $25</option>
         </select>
-        <button type="button" style="background:#ef4444;padding:10px;" onclick="resetFilters()">Clear</button>
+        <select id="fOwned">
+          <option value="">Owned: All</option>
+          <option value="owned">Owned Only</option>
+          <option value="unowned">Unowned Only</option>
+        </select>
+      </div>
+
+      <div class="bar" style="margin-bottom:0;">
+        <select id="fSort">
+          <option value="">Sort: Best Match</option>
+          <option value="order:edhrec">Sort: EDHREC Popularity</option>
+          <option value="order:usd dir:asc">Sort: Price (Low -> High)</option>
+          <option value="order:usd dir:desc">Sort: Price (High -> Low)</option>
+          <option value="order:cmc dir:asc">Sort: Mana (Low -> High)</option>
+        </select>
+        <button type="button" id="advToggleBtn" style="background:#282834;color:#a78bfa;font-size:11px;" onclick="toggleAdvFilter()">+ Combo, Subtype & Keywords</button>
+        <button type="button" style="background:#ef4444;" onclick="resetFilters()">Clear</button>
+      </div>
+
+      <div id="advFilterBox" class="adv-box hide">
+        <div class="bar">
+          <select id="fCombo">
+            <option value="">Combo Role: Any</option>
+            <option value='o:"sacrifice a" -o:"{t}"'>Free Sac Outlet</option>
+            <option value='(o:"untap target" or o:"untap all")'>Untap Engine</option>
+            <option value='(o:"add {" or o:"twice that much mana")'>Mana Ramp / Doubler</option>
+            <option value='o:"spells you cast cost" o:"less"'>Cost Reducer</option>
+            <option value='o:"search your library"'>Tutor (Library Search)</option>
+            <option value='o:"exile" o:"return" o:"battlefield"'>Blink / Flicker</option>
+            <option value='o:"from your graveyard"'>Graveyard Recursion</option>
+            <option value='(o:"create" o:"token" or o:"twice that many tokens")'>Token Engine / Doubler</option>
+            <option value='(o:"look at the top" or o:"scry")'>Top-Deck Manipulation</option>
+            <option value='o:"{x}"'>Infinite Mana Sink ({X})</option>
+            <option value='(o:"you win the game" or o:"each opponent loses")'>Win-Con / Drain</option>
+          </select>
+          <select id="fKw">
+            <option value="">Keyword: Any</option>
+            <option value="flying">Flying</option>
+            <option value="haste">Haste</option>
+            <option value="lifelink">Lifelink</option>
+            <option value="deathtouch">Deathtouch</option>
+            <option value="trample">Trample</option>
+            <option value="vigilance">Vigilance</option>
+            <option value="hexproof">Hexproof</option>
+            <option value="indestructible">Indestructible</option>
+            <option value="flash">Flash</option>
+            <option value="menace">Menace</option>
+            <option value="ward">Ward</option>
+            <option value="cascade">Cascade</option>
+            <option value="proliferate">Proliferate</option>
+            <option value="landfall">Landfall</option>
+          </select>
+        </div>
+        <div class="bar" style="margin-bottom:0;">
+          <input id="fSub" placeholder="Subtype (e.g. Elf, Goblin, Wizard)..." />
+          <input id="fOracle" placeholder="Ability text (e.g. creature dies)..." />
+        </div>
       </div>
     </div>
 
@@ -130,7 +203,7 @@
     <button id="n3" onclick="showTab(3)">Collection</button>
   </nav>
 
-  <script src="core.js?v=4"></script>
-  <script src="filters.js?v=4"></script>
+  <script src="core.js?v=5"></script>
+  <script src="filters.js?v=5"></script>
 </body>
 </html>
