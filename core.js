@@ -19,53 +19,7 @@ function loadState() {
 let state = loadState(), lastResults = new Array();
 
 function showTab(num) {
-  for (let i = 1; i <= 3; i++) {
-    const t = document.getElementById('tab' + i), n = document.getElementById('n' + i);
-    if (t) t.classList.toggle('hide', i !== num);
-    if (n) n.classList.toggle('on', i === num);
-  }
-  saveAndRender();
-}
-function switchItem(type, name) { if (type === 'decks') state.curDeck = name; else state.curFolder = name; saveAndRender(); }
-function addContainer(type, inputId) {
-  const el = document.getElementById(inputId), name = el ? el.value.trim() : '';
-  if (!name) return;
-  const store = type === 'decks' ? state.decks : state.folders;
-  if (!store[name]) store[name] = new Array();
-  if (type === 'decks') state.curDeck = name; else state.curFolder = name;
-  el.value = ''; saveAndRender();
-}
-function delContainer(type) {
-  const store = type === 'decks' ? state.decks : state.folders, cur = type === 'decks' ? state.curDeck : state.curFolder;
-  if (Object.keys(store).length <= 1) return alert('Must keep at least one!');
-  if (!confirm('Delete "' + cur + '"?')) return;
-  delete store[cur];
-  if (type === 'decks') { delete state.commanders[cur]; state.curDeck = Object.keys(store).at(0); }
-  else state.curFolder = Object.keys(store).at(0);
-  saveAndRender();
-}
-function extractCardData(c) {
-  const face = (c.card_faces && c.card_faces.at(0)) || {}, imgs = c.image_uris || face.image_uris || {};
-  const usd = (c.prices && (c.prices.usd || c.prices.usd_foil)) || '0';
-  return { id: c.id, name: c.name, price: parseFloat(usd) || 0, img: imgs.normal || imgs.small || '', art: imgs.art_crop || imgs.normal || '', type: c.type_line || '', cmc: c.cmc || 0, colors: c.color_identity || c.colors || new Array(), count: 1 };
-}
-async function doSearch(e) {
-  if (e) e.preventDefault();
-  const qEl = document.getElementById('q'), st = document.getElementById('status'), resEl = document.getElementById('results');
-  const query = buildFilteredQuery(qEl ? qEl.value.trim() : '');
-  if (!query) { st.textContent = 'Enter a card name or pick a filter.'; return; }
-  st.textContent = 'Searching Scryfall...'; resEl.innerHTML = '';
-  try {
-    const j = await (await fetch(API_BASE + '/cards/search?q=' + encodeURIComponent(query))).json();
-    if (!j.data) { st.textContent = j.details || 'No cards found.'; return; }
-    lastResults = applyOwnershipFilter(j.data.map(extractCardData));
-    st.textContent = 'Showing ' + lastResults.length + ' cards'; renderSearch();
-  } catch (err) { st.textContent = 'Search error: ' + err.message; }
-}
-function renderSearch() {
-  const resEl = document.getElementById('results');
-  if (!resEl) return;
-  resEl.innerHTML = lastResults.map((c, idx) => {
+  for (let i = 1; i  {
     const owned = getOwnedCount(c.name);
     const badge = owned > 0 ? '<span class="own-tag">Owned: ' + owned + '</span>' : '';
     return '<div class="card">' + badge + '<img src="' + c.img + '" loading="lazy" /><div class="name">' + c.name + '</div><div class="price">$' + c.price.toFixed(2) + '</div><div class="btns"><button onclick="addCard(\'decks\',' + idx + ')">+Deck</button><button style="background:#10b981;" onclick="addCard(\'folders\',' + idx + ')">+Col</button></div></div>';
@@ -120,7 +74,7 @@ function saveAndRender() {
     Object.keys(state.decks).forEach(k => { c.decks[k] = pack(state.decks[k]); });
     Object.keys(state.folders).forEach(k => { c.folders[k] = pack(state.folders[k]); });
     localStorage.setItem(STORAGE_KEY, JSON.stringify(c));
-  } catch (e) {}
+  } catch (e) { const t = document.getElementById('colToast'); if (t) t.textContent = 'Storage warning: ' + e.message; }
   fillDropdown('deckSel', state.decks, state.curDeck); fillDropdown('folderSel', state.folders, state.curFolder);
   const dList = state.decks[state.curDeck] || new Array();
   document.getElementById('dCount').textContent = dList.reduce((s, x) => s + x.count, 0);
@@ -133,6 +87,7 @@ function saveAndRender() {
   }
   let allC = 0, allT = 0;
   Object.values(state.folders).forEach(a => a.forEach(x => { allC += x.count; allT += x.price * x.count; }));
+  Object.values(state.decks).forEach(a => a.forEach(x => { allC += x.count; allT += x.price * x.count; }));
   document.getElementById('allCount').textContent = allC; document.getElementById('allTotal').textContent = '$' + allT.toFixed(2);
   const cList = state.folders[state.curFolder] || new Array();
   document.getElementById('cCount').textContent = cList.reduce((s, x) => s + x.count, 0);
