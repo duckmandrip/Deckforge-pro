@@ -2,161 +2,136 @@
 <html>
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#121216" />
-  <title>DeckForge Pro</title>
-  <script src="https://unpkg.com"></script>
+  <title>DeckForge V1</title>
   <style>
     * { box-sizing: border-box; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #121216; color: #f4f4f6; margin: 0; padding: 12px 12px 76px; }
-    .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-    .top h1 { font-size: 18px; margin: 0; }
-    select, input, textarea { background: #1c1c24; color: #fff; border: 1px solid #2e2e3a; border-radius: 10px; padding: 10px; font-size: 14px; outline: none; }
-    button { background: #8b5cf6; color: #fff; border: none; border-radius: 10px; padding: 10px 14px; font-weight: 600; cursor: pointer; }
-    .sbar { display: flex; gap: 6px; margin-bottom: 8px; }
-    .sbar input, .sbar select { flex: 1; min-width: 0; }
+    body { font-family: system-ui, sans-serif; background: #121216; color: #f4f4f6; margin: 0; padding: 12px 12px 70px; }
+    .bar { display: flex; gap: 8px; margin-bottom: 12px; }
+    input { flex: 1; background: #1c1c24; color: #fff; border: 1px solid #2e2e3a; border-radius: 10px; padding: 10px; font-size: 15px; }
+    button { background: #8b5cf6; color: #fff; border: none; border-radius: 10px; padding: 10px 14px; font-weight: bold; cursor: pointer; }
     .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .card { background: #1c1c24; border-radius: 10px; padding: 6px; border: 1px solid #282834; display: flex; flex-direction: column; justify-content: space-between; }
-    .card img { width: 100%; border-radius: 7px; display: block; }
-    .cname { font-size: 11px; font-weight: 600; margin: 5px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .cprice { font-size: 11px; color: #10b981; font-weight: 700; }
-    .cbtns { display: flex; gap: 4px; margin-top: 6px; }
-    .cbtns button { flex: 1; padding: 5px 0; font-size: 11px; border-radius: 6px; }
-    .panel { background: #1c1c24; border-radius: 14px; padding: 14px; border: 1px solid #282834; margin-bottom: 12px; }
-    .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
-    .kpi { background: #121216; padding: 10px 6px; border-radius: 10px; text-align: center; border: 1px solid #262630; }
-    .kpi b { font-size: 15px; display: block; }
-    .kpi span { font-size: 10px; color: #9ca3af; text-transform: uppercase; }
-    .curve { display: flex; align-items: flex-end; gap: 6px; height: 54px; background: #121216; padding: 8px; border-radius: 10px; margin-bottom: 10px; }
-    .bar-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }
-    .bar { width: 100%; background: #8b5cf6; border-radius: 3px 3px 0 0; min-height: 2px; }
-    .bar-lbl { font-size: 9px; color: #9ca3af; margin-top: 3px; }
-    .faults { background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.3); color: #fca5a5; padding: 8px 10px; border-radius: 8px; font-size: 12px; margin-bottom: 12px; }
-    .row-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #282834; }
-    .row-item img { width: 34px; height: 47px; border-radius: 4px; object-fit: cover; }
-    .row-info { flex: 1; min-width: 0; }
-    .row-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .row-sub { font-size: 11px; color: #9ca3af; }
-    .pod-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
-    .seat { background: #121216; border: 1px solid #2e2e3a; border-radius: 10px; padding: 8px; font-size: 11px; }
-    .seat.turn { border-color: #10b981; }
-    .perm { display: flex; justify-content: space-between; align-items: center; background: #1c1c24; padding: 4px 6px; border-radius: 6px; margin-top: 4px; font-size: 11px; }
-    .ctr-btn { background: #282834; padding: 2px 7px; font-size: 11px; border-radius: 4px; margin-left: 3px; }
-    .rbox { background: #121216; border: 1px solid #2e2e3a; border-radius: 10px; padding: 10px; margin-bottom: 10px; font-size: 12px; }
-    .chk { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: #d1d5db; }
-    .nav { position: fixed; bottom: 0; left: 0; right: 0; background: #18181f; border-top: 1px solid #282834; display: flex; padding: 6px; z-index: 10; }
-    .nav button { flex: 1; background: transparent; color: #71717a; font-size: 11px; padding: 6px 0; border-radius: 8px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
-    .nav button.on { color: #a78bfa; background: rgba(139,92,246,0.12); }
+    .card { background: #1c1c24; border-radius: 10px; padding: 6px; border: 1px solid #282834; text-align: center; }
+    .card img { width: 100%; border-radius: 6px; display: block; }
+    .name { font-size: 11px; font-weight: bold; margin: 4px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .price { font-size: 11px; color: #10b981; font-weight: bold; }
+    .btns { display: flex; gap: 4px; margin-top: 6px; }
+    .btns button { flex: 1; padding: 5px 0; font-size: 11px; border-radius: 6px; }
+    .panel { background: #1c1c24; border-radius: 12px; padding: 12px; border: 1px solid #282834; }
+    .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #282834; font-size: 13px; }
+    .nav { position: fixed; bottom: 0; left: 0; right: 0; background: #18181f; border-top: 1px solid #282834; display: flex; padding: 6px; }
+    .nav button { flex: 1; background: transparent; color: #71717a; font-size: 12px; padding: 8px 0; border-radius: 8px; }
+    .nav button.on { color: #a78bfa; background: rgba(139,92,246,0.15); }
     .hide { display: none; }
   </style>
 </head>
 <body>
-  <div class="top">
-    <h1>DeckForge <span style="color:#8b5cf6">Pro</span></h1>
-    <select id="fmt" onchange="render()"><option value="commander">Commander (100)</option><option value="standard">Constructed (60)</option></select>
-  </div>
+  <h3 style="margin:0 0 12px;">DeckForge <span style="color:#8b5cf6">V1</span></h3>
 
-  <div id="p1">
-    <form class="sbar" onsubmit="search(event)">
+  <div id="tab1">
+    <form class="bar" onsubmit="doSearch(event)">
       <input id="q" placeholder="Search cards (e.g. Sol Ring)..." />
       <button id="sbtn">Search</button>
     </form>
-    <div id="sMsg" style="font-size:12px;color:#fca5a5;margin-bottom:8px;"></div>
-    <div id="res" class="grid"></div>
+    <div id="status" style="font-size:12px; color:#fca5a5; margin-bottom:8px;"></div>
+    <div id="results" class="grid"></div>
   </div>
 
-  <div id="p2" class="hide">
+  <div id="tab2" class="hide">
     <div class="panel">
-      <div class="sbar"><input id="deckName" placeholder="Deck Name..." /><button onclick="saveDeckSlot()">Save</button></div>
-      <div id="savedList" style="margin-bottom:10px;"></div>
-      <div class="kpis">
-        <div class="kpi"><b id="dGrade" style="color:#a78bfa">D (0)</b><span>Rating</span></div>
-        <div class="kpi"><b id="dCnt">0/100</b><span>Cards</span></div>
-        <div class="kpi"><b id="dVal" style="color:#10b981">$0.00</b><span>Est. Value</span></div>
-      </div>
-      <div id="curve" class="curve"></div>
-      <div id="dFaults" class="faults"></div>
+      <div style="margin-bottom:10px; font-weight:bold;">Deck: <span id="dCount">0</span> Cards • <span id="dTotal" style="color:#10b981">$0.00</span></div>
       <div id="dList"></div>
     </div>
   </div>
 
-  <div id="p3" class="hide">
+  <div id="tab3" class="hide">
     <div class="panel">
-      <div class="kpis" style="grid-template-columns:1fr 1fr;">
-        <div class="kpi"><b id="cCnt">0</b><span>Total Cards</span></div>
-        <div class="kpi"><b id="cVal" style="color:#10b981">$0.00</b><span>Binder Value</span></div>
-      </div>
+      <div style="margin-bottom:10px; font-weight:bold;">Binder: <span id="cCount">0</span> Cards • <span id="cTotal" style="color:#10b981">$0.00</span></div>
       <div id="cList"></div>
     </div>
   </div>
 
-  <div id="p4" class="hide">
-    <div class="panel">
-      <div style="font-size:13px;font-weight:600;margin-bottom:8px;">Import from ManaBox</div>
-      <select id="impTarget" style="width:100%;margin-bottom:8px;"><option value="deck">Target: Active Deck</option><option value="col">Target: My Collection</option></select>
-      <textarea id="impTxt" rows="7" style="width:100%;margin-bottom:8px;" placeholder="Paste ManaBox text export:&#10;1 Arcane Signet&#10;1 Rhystic Study"></textarea>
-      <button id="impBtn" style="width:100%;" onclick="importManaBox()">Import List</button>
-      <div id="impStatus" style="font-size:12px;color:#a78bfa;margin-top:8px;text-align:center;"></div>
-    </div>
-  </div>
-
-  <div id="p5" class="hide">
-    <div class="panel">
-      <div class="rbox">
-        <div class="sbar" style="margin-bottom:6px;">
-          <b style="flex:1;align-self:center;">Pre-Game Rules</b>
-          <button style="padding:4px 10px;font-size:11px;background:#282834;" id="ruleTabBtn" onclick="toggleRuleUI()">Switch to Advanced</button>
-        </div>
-        <div id="simpleRules">
-          <select id="presetSel" style="width:100%;" onchange="applyPreset()">
-            <option value="standard">Simple: Standard / Commander Rules</option>
-            <option value="blitz">Simple: Fast Blitz (20 HP, 2 Lands/Turn, All Haste)</option>
-            <option value="giant">Simple: High Life Pod (60 HP, 15 Poison, +1 Draw)</option>
-          </select>
-        </div>
-        <div id="advRules" class="hide">
-          <div class="sbar">
-            <select id="rLife"><option value="40">Start: 40 HP</option><option value="20">Start: 20 HP</option><option value="30">Start: 30 HP</option><option value="60">Start: 60 HP</option></select>
-            <select id="rPoison"><option value="10">Poison: 10</option><option value="15">Poison: 15</option><option value="999">Poison: Off</option></select>
-            <select id="rLands"><option value="1">1 Land/Turn</option><option value="2">2 Lands/Turn</option><option value="99">Unlimited Lands</option></select>
-          </div>
-          <label class="chk"><input type="checkbox" id="rTrig" checked /> Enable Auto Ability Triggers (ETB / Upkeep / Keywords)</label>
-          <label class="chk"><input type="checkbox" id="rSick" checked /> Enforce Summoning Sickness</label>
-          <label class="chk"><input type="checkbox" id="rDraw" /> Extra Upkeep Draw (+1 Card per Turn)</label>
-          <label class="chk"><input type="checkbox" id="rDouble" /> Double Spell & Trigger Damage</label>
-        </div>
-      </div>
-
-      <div class="sbar">
-        <select id="modeSel" onchange="toggleMode()">
-          <option value="cpu">Pod Mode: Up to 4 CPUs</option>
-          <option value="pvp">Pod Mode: Online Friends (2-4P)</option>
-        </select>
-      </div>
-      <div id="cpuBox">
-        <div class="sbar"><select id="cpu1"></select><select id="cpu2"></select><select id="cpu3"></select></div>
-        <button style="width:100%;margin-bottom:10px;" onclick="startCpuPod()">Start CPU Pod</button>
-      </div>
-      <div id="pvpBox" class="hide">
-        <div class="sbar">
-          <button style="background:#10b981;" onclick="hostPod()">Host Pod</button>
-          <input id="joinId" placeholder="Host Room Code..." />
-          <button onclick="joinPod()">Join</button>
-        </div>
-        <div id="roomStatus" style="font-size:12px;color:#a78bfa;margin-bottom:8px;word-break:break-all;"></div>
-        <button id="beginPvpBtn" class="hide" style="width:100%;margin-bottom:10px;background:#10b981;" onclick="startOnlinePod()">Start Online Pod</button>
-      </div>
-      <div id="arena"></div>
-    </div>
-  </div>
-
   <nav class="nav">
-    <button id="b1" class="on" onclick="tab(1)"><b>🔍</b>Search</button>
-    <button id="b2" onclick="tab(2)"><b>📊</b>Deck</button>
-    <button id="b3" onclick="tab(3)"><b>📁</b>Binder</button>
-    <button id="b4" onclick="tab(4)"><b>📥</b>Import</button>
-    <button id="b5" onclick="tab(5)"><b>⚔️</b>Pod</button>
+    <button id="n1" class="on" onclick="showTab(1)">Search</button>
+    <button id="n2" onclick="showTab(2)">Deck</button>
+    <button id="n3" onclick="showTab(3)">Binder</button>
   </nav>
 
-  <script src="app.js"></script>
+  <script>
+    const API_BASE = 'https://' + 'api.' + 'scryfall.com';
+    let deck = JSON.parse(localStorage.getItem('v1_d') || '[]');
+    let binder = JSON.parse(localStorage.getItem('v1_b') || '[]');
+    let found = new Array();
+
+    function showTab(num) {
+      [1, 2, 3].forEach(i => {
+        document.getElementById('tab' + i).className = (i === num) ? '' : 'hide';
+        document.getElementById('n' + i).className = (i === num) ? 'on' : '';
+      });
+    }
+
+    async function doSearch(e) {
+      e.preventDefault();
+      const query = document.getElementById('q').value.trim();
+      const st = document.getElementById('status');
+      const btn = document.getElementById('sbtn');
+      if (!query) return;
+
+      st.textContent = '';
+      btn.textContent = '...';
+      try {
+        const res = await fetch(API_BASE + '/cards/search?q=' + encodeURIComponent(query));
+        const data = await res.json();
+        if (!res.ok) {
+          st.textContent = data.details || 'No cards found.';
+          found = new Array();
+        } else {
+          found = (data.data || new Array()).slice(0, 12);
+        }
+      } catch (err) {
+        st.textContent = 'Connection error: ' + err.message;
+        found = new Array();
+      }
+      btn.textContent = 'Search';
+      renderSearch();
+    }
+
+    function renderSearch() {
+      document.getElementById('results').innerHTML = found.map((c, idx) => {
+        const img = (c.image_uris && c.image_uris.small) || (c.card_faces && c.card_faces.at(0).image_uris.small) || '';
+        const price = (c.prices && c.prices.usd) || '0.00';
+        return `<div class="card"><img src="${img}"/><div class="name">${c.name}</div><div class="price">$${price}</div><div class="btns"><button style="background:#10b981" onclick="addCard('deck',${idx})">+Deck</button><button onclick="addCard('binder',${idx})">+Binder</button></div></div>`;
+      }).join('');
+    }
+
+    function addCard(target, idx) {
+      const card = found.at(idx);
+      const list = (target === 'deck') ? deck : binder;
+      const existing = list.find(x => x.id === card.id);
+      if (existing) existing.count += 1;
+      else list.push({ id: card.id, name: card.name, price: parseFloat((card.prices && card.prices.usd) || 0), count: 1 });
+      saveAndRender();
+    }
+
+    function removeCard(target, id) {
+      if (target === 'deck') deck = deck.map(x => x.id === id ? { ...x, count: x.count - 1 } : x).filter(x => x.count > 0);
+      else binder = binder.map(x => x.id === id ? { ...x, count: x.count - 1 } : x).filter(x => x.count > 0);
+      saveAndRender();
+    }
+
+    function saveAndRender() {
+      localStorage.setItem('v1_d', JSON.stringify(deck));
+      localStorage.setItem('v1_b', JSON.stringify(binder));
+
+      document.getElementById('dCount').textContent = deck.reduce((s, x) => s + x.count, 0);
+      document.getElementById('dTotal').textContent = '$' + deck.reduce((s, x) => s + (x.price * x.count), 0).toFixed(2);
+      document.getElementById('dList').innerHTML = deck.length ? deck.map(x => `<div class="row"><span>${x.count}x ${x.name} ($${(x.price * x.count).toFixed(2)})</span><button style="background:#ef4444;padding:4px 10px" onclick="removeCard('deck','${x.id}')">-</button></div>`).join('') : '<div style="color:#71717a">No cards in deck yet.</div>';
+
+      document.getElementById('cCount').textContent = binder.reduce((s, x) => s + x.count, 0);
+      document.getElementById('cTotal').textContent = '$' + binder.reduce((s, x) => s + (x.price * x.count), 0).toFixed(2);
+      document.getElementById('cList').innerHTML = binder.length ? binder.map(x => `<div class="row"><span>${x.count}x ${x.name} ($${(x.price * x.count).toFixed(2)})</span><button style="background:#ef4444;padding:4px 10px" onclick="removeCard('binder','${x.id}')">-</button></div>`).join('') : '<div style="color:#71717a">No cards in binder yet.</div>';
+    }
+
+    saveAndRender();
+  </script>
 </body>
 </html>
