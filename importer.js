@@ -30,10 +30,10 @@ function parseManaBoxCsv(raw) {
   const headers = splitCsvLine(first, sep).map(h => h.replace(/["'\uFEFF]/g, '').trim().toLowerCase());
 
   let nameIdx = headers.findIndex(h => h === 'name' || h === 'card name' || h === 'card');
-  if (nameIdx === -1) nameIdx = headers.findIndex(h => h.includes('name') && !h.includes('binder') && !h.includes('set'));
+  if (nameIdx === -1) nameIdx = headers.findIndex(h => h.includes('name') && !h.includes('binder') && !h.includes('set') && !h.includes('folder'));
   const qtyIdx = headers.findIndex(h => h.includes('quant') || h === 'count' || h === 'qty');
-  const binderIdx = headers.findIndex(h => h.includes('binder name') || h === 'binder' || h === 'folder' || h === 'list');
-  const typeIdx = headers.findIndex(h => h.includes('binder type') || h === 'type');
+  const binderIdx = headers.findIndex(h => h === 'binder name' || h === 'binder' || h === 'folder name' || h === 'folder' || h === 'list' || h === 'deck name');
+  const typeIdx = headers.findIndex(h => h === 'binder type' || h === 'list type' || h === 'category');
   const cmdrIdx = headers.findIndex(h => h.includes('commander'));
 
   if (nameIdx === -1) return new Array();
@@ -44,7 +44,8 @@ function parseManaBoxCsv(raw) {
     const name = cols.at(nameIdx);
     if (!name) continue;
     const count = qtyIdx > -1 ? (parseInt(cols.at(qtyIdx), 10) || 1) : 1;
-    const groupName = (binderIdx > -1 && cols.at(binderIdx)) ? cols.at(binderIdx) : 'Imported Binder';
+    const rawGroup = binderIdx > -1 ? cols.at(binderIdx) : '';
+    const groupName = rawGroup || 'Imported Binder';
     const bType = typeIdx > -1 ? (cols.at(typeIdx) || '').toLowerCase() : '';
     const isDeck = bType.includes('deck');
     const isCmdr = cmdrIdx > -1 && (cols.at(cmdrIdx) || '').toLowerCase() === 'true';
@@ -96,11 +97,7 @@ function handleCsvFile(inputEl, target) {
   if (!file) return;
   const txtId = target === 'decks' ? 'deckImpTxt' : 'colImpTxt';
   const stId = target === 'decks' ? 'deckImpStatus' : 'colImpStatus';
-  document.getElementById(stId).textContent = `Reading ${file.name} (${file.size} bytes)...`;
-  if (file.name.toLowerCase().endsWith('.zip')) {
-    document.getElementById(stId).textContent = 'That is a .zip file! Unzip it in your Files app first, then pick the .csv file inside.';
-    return;
-  }
+  document.getElementById(stId).textContent = `Reading ${file.name}...`;
   const reader = new FileReader();
   reader.onload = e => {
     document.getElementById(txtId).value = e.target.result || '';
@@ -121,7 +118,7 @@ async function runBulkImport(target) {
 
   if (!entries.length) {
     const cleanPreview = rawVal.replace(/\u0000/g, '').trim().slice(0, 80);
-    st.textContent = `Unrecognized format (${rawVal.length} chars): "${cleanPreview}"`;
+    st.textContent = `Unrecognized format: "${cleanPreview}"`;
     return;
   }
   btn.disabled = true;
@@ -189,7 +186,8 @@ async function runBulkImport(target) {
   saveAndRender();
   btn.disabled = false;
   document.getElementById(txtId).value = '';
-  st.textContent = `Imported ${importedCount} cards across ${createdGroups.size} folder(s)/deck(s)!` + (notFound.length ? ` Missing: ${notFound.slice(0, 3).join(', ')}` : '');
+  const groupList = Array.from(createdGroups).join(', ');
+  st.textContent = `Imported ${importedCount} cards into: ${groupList}` + (notFound.length ? ` | Missing: ${notFound.slice(0, 3).join(', ')}` : '');
 }
 
 function exportDeckText() {
