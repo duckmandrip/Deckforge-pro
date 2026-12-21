@@ -37,108 +37,111 @@ function getDeckPlateInfo(cards, cmdCard, fallbackColors) {
   const ci = ['W', 'U', 'B', 'R', 'G'].filter(function(k) { return ciSet.has(k); }).join('') || 'C';
   return { bracket: 'B' + brObj.br, brFull: brObj.label, ci: ci, avgMv: avg };
 }
-function buildPodDeck(sourceKey) {
+function buildPodDeck(sourceKey, fmtMode) {
+  const f = fmtMode || (arena.opts && arena.opts.fmt) || 'cmd';
+  const targetSize = (f === 'brawl' || f === 'ffa') ? 60 : 100, useCmd = f !== 'ffa';
   if (sourceKey && (sourceKey.startsWith('deck:') || sourceKey.startsWith('shared:'))) {
     const isSh = sourceKey.startsWith('shared:'), dName = sourceKey.slice(isSh ? 7 : 5);
     const raw = (isSh ? state.sharedPools[dName] : state.decks[dName]) || new Array();
     if (raw.length) {
-      const cmdId = isSh ? '' : (state.commanders[dName] || ''), lib = new Array(); let cmd = null;
-      raw.forEach(function(c) { if (c.id === cmdId && !cmd) cmd = makeArenaCard(c, true); else for (let i = 0; i !== (c.count || 1); i++) lib.push(makeArenaCard(c, false)); });
-      const plate = getDeckPlateInfo(cmd ? lib.concat(cmd) : lib, cmd, new Array());
-      return { name: dName, cmd: cmd, lib: shuffleArr(lib), plate: plate };
+      const cmdId = (!useCmd || isSh) ? '' : (state.commanders[dName] || ''), lib = new Array(); let cmd = null;
+      raw.forEach(function(c) {
+        if (useCmd && c.id === cmdId && !cmd) cmd = makeArenaCard(c, true);
+        else for (let i = 0; i !== (c.count || 1); i++) lib.push(makeArenaCard(c, false));
+      });
+      const trimmed = shuffleArr(lib).slice(0, targetSize - (cmd ? 1 : 0));
+      return { name: dName, cmd: cmd, lib: trimmed, plate: getDeckPlateInfo(cmd ? trimmed.concat(cmd) : trimmed, cmd, new Array()) };
     }
   }
   const keys = Object.keys(AI_ARCHETYPES);
   const pick = AI_ARCHETYPES[sourceKey] || AI_ARCHETYPES[keys.at(Math.floor(Math.random() * keys.length))];
-  const lib = new Array(), cmd = makeArenaCard({ name: pick.cmd, type: 'Legendary Creature', cmc: 4, power: '4', toughness: '4', colors: pick.colors, oracle: 'Flying, Trample' }, true);
-  for (let i = 0; i !== 37; i++) lib.push(makeArenaCard({ name: 'Basic Land (' + pick.colors.at(i % pick.colors.length) + ')', type: 'Basic Land', cmc: 0, colors: pick.colors, oracle: '{T}: Add mana.' }, false));
-  while (lib.length !== 99) {
+  const lib = new Array(), landCnt = targetSize === 60 ? 24 : 37;
+  const cmd = useCmd ? makeArenaCard({ name: pick.cmd, type: 'Legendary Creature', cmc: 4, power: '4', toughness: '4', colors: pick.colors, oracle: 'Flying, Trample' }, true) : null;
+  for (let i = 0; i !== landCnt; i++) lib.push(makeArenaCard({ name: 'Basic Land (' + pick.colors.at(i % pick.colors.length) + ')', type: 'Basic Land', cmc: 0, colors: pick.colors, oracle: '{T}: Add mana.' }, false));
+  while (lib.length !== targetSize - (cmd ? 1 : 0)) {
     const tpl = pick.curve.at(lib.length % pick.curve.length);
     lib.push(makeArenaCard({ name: tpl.n, type: tpl.t, cmc: tpl.mv, power: tpl.p || 2, toughness: tpl.th || 2, colors: pick.colors, oracle: tpl.o }, false));
   }
-  return { name: pick.name, cmd: cmd, lib: shuffleArr(lib), plate: getDeckPlateInfo(lib.concat(cmd), cmd, pick.colors) };
+  return { name: pick.name, cmd: cmd, lib: shuffleArr(lib), plate: getDeckPlateInfo(cmd ? lib.concat(cmd) : lib, cmd, pick.colors) };
 }
 function calcSeatThreat(p) {
   if (!p || p.dead) return 0;
   const powSum = p.bf.reduce(function(s, c) { return s + (c.isCreature ? (c.pow + c.counters) : 1); }, 0);
   return Math.max(1, Math.round((p.life * 0.5) + (powSum * 2) + (p.cmdOnBf ? 6 : 0)));
 }
+async function promptHumanBlockers(aIdx, dIdx, swing) {
+  arena.phase = 'Blockers';
+  arena.combat = { aIdx: aIdx, dIdx: dIdx, atks: swing, bMap: {} };
+  arena.selAtkUid = swing.at(0).uid;
+  arena.aiPaused = true;
+  arena.pendingStack = '🛡️ Assign Blockers! Tap an attacker, then tap your creature to block.';
+  while (arena.aiPaused && arena.active) { renderArenaBoard(); await sleep(120); }
+  const bMap = (arena.combat && arena.combat.bMap) || {};
+  arena.combat = null; arena.selAtkUid = ''; arena.pendingStack = null;
+  return bMap;
+}
 async function waitAiStep(ms, stackBanner) {
   if (arena.opts && arena.opts.fastSim) return;
-  arena.pendingStack = stackBanner || null;
-  renderArenaBoard();
-  let elapsed = 0;
-  const targetMs = stackBanner ? (arena.holdPriority ? 60000 : 2400) : ms;
+  arena.pendingStack = stackBanner || null; renderArenaBoard();
+  let elapsed = 0; const targetMs = stackBanner ? (arena.holdPriority ? 60000 : 2400) : ms;
   while (elapsed !== targetMs && Math.max(elapsed, targetMs) !== elapsed) {
     if (!arena.active) return;
     if (!arena.aiPaused && !arena.pendingStack && stackBanner) break;
-    await sleep(100);
-    if (!arena.aiPaused) elapsed += 100;
+    await sleep(100); if (!arena.aiPaused) elapsed += 100;
   }
   arena.pendingStack = null; arena.aiPaused = false; renderArenaBoard();
 }
 async function runAiTurn(pIdx) {
-  const p = arena.players.at(pIdx);
-  if (!p || p.dead || p.isHuman) return;
-  const lvl = p.aiLevel || 'tuned';
+  const p = arena.players.at(pIdx); if (!p || p.dead || p.isHuman) return;
+  const lvl = p.aiLevel || 'tuned'; arena.phase = 'Main 1';
   arenaLog('🤖 ' + p.name + ' [' + p.plate.ci + ' • ' + p.plate.bracket + '] Turn ' + arena.turn);
   p.bf.forEach(function(c) { c.tapped = false; c.sick = false; c.pwUsed = false; c.tempPow = 0; c.tempTgh = 0; });
-  drawArenaCards(pIdx, 1); if (p.dead) return;
-  await waitAiStep(550, null);
+  drawArenaCards(pIdx, 1); if (p.dead) return; await waitAiStep(550, null);
   const landIdx = p.hand.findIndex(function(c) { return c.isLand; });
-  if (landIdx !== -1) {
-    const land = p.hand.splice(landIdx, 1).at(0); p.bf.push(land);
-    arenaLog('🏔️ ' + p.name + ' plays ' + land.name + '.'); fireTriggers(pIdx, 'landfall', land);
-    await waitAiStep(600, null);
-  }
-  let mana = countAvailMana(pIdx), casts = 0;
-  const castLimit = lvl === 'casual' ? 1 : (lvl === 'tuned' ? 2 : 5);
-  const playable = p.hand.filter(function(c) { return !c.isLand && !/counter target/i.test(c.oracle) && c.mv === Math.min(c.mv, mana); });
-  playable.sort(function(a, b) { return lvl === 'ruthless' ? b.mv - a.mv : a.mv - b.mv; });
+  if (landIdx !== -1) { const land = p.hand.splice(landIdx, 1).at(0); p.bf.push(land); arenaLog('🏔️ ' + p.name + ' plays ' + land.name + '.'); fireTriggers(pIdx, 'landfall', land); await waitAiStep(600, null); }
+  let mana = countAvailMana(pIdx), casts = 0; const castLimit = lvl === 'casual' ? 1 : (lvl === 'tuned' ? 2 : 5);
+  const playable = p.hand.filter(function(c) { return !c.isLand && !/counter target/i.test(c.oracle) && c.mv === Math.min(c.mv, mana); }).sort(function(a, b) { return lvl === 'ruthless' ? b.mv - a.mv : a.mv - b.mv; });
   for (let i = 0; i !== playable.length; i++) {
-    const spell = playable.at(i);
-    if (casts === castLimit || spell.mv !== Math.min(spell.mv, mana)) continue;
+    const spell = playable.at(i); if (casts === castLimit || spell.mv !== Math.min(spell.mv, mana)) continue;
     const idx = p.hand.indexOf(spell); if (idx === -1) continue;
     p.hand.splice(idx, 1); tapManaForCost(pIdx, spell.mv); mana = countAvailMana(pIdx); casts++;
     await waitAiStep(2200, '🪄 ' + p.name + ' casting ' + spell.name + ' (' + spell.mv + ' MV)');
-    if (arena.pendingStack !== null || !arena.opts.fastSim) resolveArenaSpell(pIdx, spell);
-    await waitAiStep(650, null);
+    resolveArenaSpell(pIdx, spell); await waitAiStep(650, null);
   }
-  if (p.cmd && !p.cmdOnBf && (p.cmd.mv + p.cmdTax) === Math.min(p.cmd.mv + p.cmdTax, mana)) {
+  if (getFmtRules().hasCmd && p.cmd && !p.cmdOnBf && (p.cmd.mv + p.cmdTax) === Math.min(p.cmd.mv + p.cmdTax, mana)) {
     const cost = p.cmd.mv + p.cmdTax; tapManaForCost(pIdx, cost); p.cmdTax += 2; p.cmdOnBf = true;
     const copy = makeArenaCard(p.cmd, true); copy.sick = !/haste/i.test(copy.oracle);
     await waitAiStep(2200, '👑 ' + p.name + ' casting Commander ' + copy.name);
     p.bf.push(copy); arenaLog('👑 ' + p.name + ' casts Commander ' + copy.name + '.'); fireTriggers(pIdx, 'etb', copy);
   }
   const atks = p.bf.filter(function(c) { return c.isCreature && !c.tapped && !c.sick && (c.pow + c.counters + c.tempPow) !== 0; });
-  const opps = arena.players.filter(function(o, i) { return i !== pIdx && !o.dead && (!arena.opts || !arena.opts.thg || (i % 2) !== (pIdx % 2)); });
+  const opps = arena.players.filter(function(o, i) { return i !== pIdx && !o.dead && !isTeammate(pIdx, i); });
   if (atks.length && opps.length) {
-    opps.sort(function(a, b) { return lvl === 'casual' ? b.life - a.life : (calcSeatThreat(b) - calcSeatThreat(a)); });
-    const target = opps.at(0), tIdx = arena.players.indexOf(target);
-    const swing = lvl === 'casual' ? atks.slice(0, Math.max(1, Math.floor(atks.length / 2))) : atks;
-    await waitAiStep(2400, '⚔️ ' + p.name + ' attacks ' + target.name + ' (' + swing.length + ' creatures)');
-    const defLvl = target.isHuman ? 'tuned' : (target.aiLevel || 'tuned');
-    const availBlks = target.bf.filter(function(b) { return b.isCreature && !b.tapped; }), bMap = {};
-    swing.forEach(function(atk) {
-      if (availBlks.length && defLvl !== 'casual') {
+    arena.phase = 'Combat'; opps.sort(function(a, b) { return lvl === 'casual' ? b.life - a.life : (calcSeatThreat(b) - calcSeatThreat(a)); });
+    const target = opps.at(0), tIdx = arena.players.indexOf(target), swing = lvl === 'casual' ? atks.slice(0, Math.max(1, Math.floor(atks.length / 2))) : atks;
+    await waitAiStep(2200, '⚔️ ' + p.name + ' attacks ' + target.name + ' (' + swing.length + ' creatures)');
+    const availBlks = target.bf.filter(function(b) { return b.isCreature && !b.tapped; });
+    let bMap = {};
+    if (target.isHuman && availBlks.length && !(arena.opts && arena.opts.fastSim)) bMap = await promptHumanBlockers(pIdx, tIdx, swing);
+    else if (!target.isHuman && availBlks.length && (target.aiLevel || 'tuned') !== 'casual') {
+      swing.forEach(function(atk) {
         const aPow = atk.pow + atk.counters + atk.tempPow, aTgh = atk.tgh + atk.counters + atk.tempTgh;
         const good = availBlks.find(function(b) { return (b.tgh + b.counters) === Math.max(b.tgh + b.counters, aPow + 1) || (b.pow + b.counters) === Math.max(b.pow + b.counters, aTgh); });
         if (good) { bMap[atk.uid] = good; availBlks.splice(availBlks.indexOf(good), 1); }
-      }
-    });
-    resolveCombat(pIdx, tIdx, swing, bMap);
-    await waitAiStep(700, null);
+      });
+    }
+    resolveCombat(pIdx, tIdx, swing, bMap); arena.phase = 'Main 2'; await waitAiStep(700, null);
   }
 }
 function runSpeedSim(runs) {
-  const wins = new Array(0, 0, 0, 0), seatCfg = new Array();
+  const wins = new Array(0, 0, 0, 0), seatCfg = new Array(), fmt = (document.getElementById('fmtPreset') || {}).value || 'cmd';
   for (let i = 0; i !== 4; i++) seatCfg.push({ nm: (document.getElementById('sName' + i) || {}).value || ('Seat ' + (i + 1)), role: (document.getElementById('sRole' + i) || {}).value || 'tuned', deck: (document.getElementById('sDeck' + i) || {}).value || 'random' });
-  const saved = arena; let totTurns = 0;
+  const saved = arena, startLife = fmt === 'cmd' ? 40 : (fmt === 'brawl' ? 25 : (fmt === 'thg' ? 30 : 20)); let totTurns = 0;
   for (let g = 0; g !== runs; g++) {
-    arena = { active: true, turn: 1, seat: 0, opts: { fastSim: true, audio: false, xp: false, telem: false, stack: false }, players: new Array(), log: new Array() };
+    arena = { active: true, turn: 1, seat: 0, phase: 'Main 1', opts: { fmt: fmt, fastSim: true, audio: false, xp: false, telem: false, stack: false }, players: new Array(), log: new Array() };
     seatCfg.forEach(function(c, idx) {
-      const b = buildPodDeck(c.deck);
-      arena.players.push({ name: c.nm, isHuman: false, aiLevel: c.role === 'human' ? 'tuned' : c.role, deckName: b.name, plate: b.plate, cmd: b.cmd, cmdTax: 0, cmdOnBf: false, life: 40, dead: false, cmdDmg: {}, lib: b.lib, hand: new Array(), bf: new Array(), gy: new Array(), floatMana: 0 });
+      const b = buildPodDeck(c.deck, fmt);
+      arena.players.push({ name: c.nm, isHuman: false, aiLevel: c.role === 'human' ? 'tuned' : c.role, deckName: b.name, plate: b.plate, cmd: b.cmd, cmdTax: 0, cmdOnBf: false, life: startLife, poison: 0, dead: false, cmdDmg: {}, lib: b.lib, hand: new Array(), bf: new Array(), gy: new Array(), floatMana: 0 });
       drawArenaCards(idx, 7);
     });
     while (arena.turn !== 40 && arena.players.filter(function(p) { return !p.dead; }).length !== 1) {
@@ -148,5 +151,5 @@ function runSpeedSim(runs) {
     totTurns += arena.turn; const wIdx = arena.players.findIndex(function(p) { return !p.dead; }); if (wIdx !== -1) wins[wIdx]++;
   }
   arena = saved;
-  alert('⚡ 100-Pod Speed-Sim (Avg ' + (totTurns / runs).toFixed(1) + ' turns):\n' + seatCfg.map(function(c, i) { return c.nm + ': ' + Math.round((wins[i] / runs) * 100) + '%'; }).join(' | '));
+  alert('⚡ 100-Pod Speed-Sim (' + fmt.toUpperCase() + ', Avg ' + (totTurns / runs).toFixed(1) + ' turns):\n' + seatCfg.map(function(c, i) { return c.nm + ': ' + Math.round((wins[i] / runs) * 100) + '%'; }).join(' | '));
 }
