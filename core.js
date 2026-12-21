@@ -88,7 +88,7 @@ function modCard(type, id, delta) {
   list.at(idx).count += delta; if (list.at(idx).count === 0) list.splice(idx, 1); saveAndRender();
 }
 function getMainType(t) { return ['Creature', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Planeswalker', 'Land'].find(function(x) { return (t || '').includes(x); }) || 'Other'; }
-function deckRowHtml(x, cmd) { return '<div class="row"><div style="flex:1;min-width:0;"><div style="font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + (x.id === cmd ? '👑 ' : '') + x.count + 'x ' + x.name + '</div><div style="font-size:11px;color:#10b981;">$' + (x.price * x.count).toFixed(2) + '</div></div><button style="background:#282834;padding:4px 7px;font-size:11px;" onclick="setCommander(\'' + x.id + '\')">👑</button><button style="background:#282834;padding:4px 8px;" onclick="modCard(\'decks\',\'' + x.id + '\',-1)">-</button><button style="padding:4px 8px;" onclick="modCard(\'decks\',\'' + x.id + '\',1)">+</button></div>'; }
+function deckRowHtml(x, cmd) { return '<div class="row"><div style="flex:1;min-width:0;cursor:pointer;" onclick="openViewer(\'decks\',\'' + x.id + '\')"><div style="font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + (x.id === cmd ? '👑 ' : '') + x.count + 'x ' + x.name + '</div><div style="font-size:11px;color:#10b981;">$' + (x.price * x.count).toFixed(2) + '</div></div><button style="background:#282834;padding:4px 7px;font-size:11px;" onclick="setCommander(\'' + x.id + '\')">👑</button><button style="background:#282834;padding:4px 8px;" onclick="modCard(\'decks\',\'' + x.id + '\',-1)">-</button><button style="padding:4px 8px;" onclick="modCard(\'decks\',\'' + x.id + '\',1)">+</button></div>'; }
 function renderDeckGrouped(list) {
   const mode = (document.getElementById('deckGroup') || {}).value || 'type', cmd = state.commanders[state.curDeck] || '';
   if (mode === 'price') return list.slice().sort(function(a, b) { return b.price - a.price; }).map(function(x) { return deckRowHtml(x, cmd); }).join('');
@@ -115,7 +115,7 @@ function saveAndRender() {
   document.getElementById('dList').innerHTML = renderDeckGrouped(dList);
   const cmdCard = dList.find(function(x) { return x.id === state.commanders[state.curDeck]; }), cmdBox = document.getElementById('cmdShowcase');
   if (cmdBox) {
-    if (cmdCard) { cmdBox.classList.remove('hide'); cmdBox.innerHTML = '<div class="cmd-banner"><img src="' + cmdCard.art + '" /><div class="cmd-info"><div style="font-size:10px;color:#f59e0b;font-weight:bold;">COMMANDER</div><div style="font-weight:bold;font-size:14px;">' + cmdCard.name + '</div></div></div>'; }
+    if (cmdCard) { cmdBox.classList.remove('hide'); cmdBox.innerHTML = '<div class="cmd-banner" style="cursor:pointer;" onclick="openViewer(\'decks\',\'' + cmdCard.id + '\')"><img src="' + cmdCard.art + '" /><div class="cmd-info"><div style="font-size:10px;color:#f59e0b;font-weight:bold;">COMMANDER</div><div style="font-weight:bold;font-size:14px;">' + cmdCard.name + '</div></div></div>'; }
     else cmdBox.classList.add('hide');
   }
   let allC = 0, allT = 0;
@@ -125,7 +125,7 @@ function saveAndRender() {
   const cList = state.folders[state.curFolder] || new Array();
   document.getElementById('cCount').textContent = cList.reduce(function(s, x) { return s + x.count; }, 0);
   document.getElementById('cTotal').textContent = '$' + cList.reduce(function(s, x) { return s + x.price * x.count; }, 0).toFixed(2);
-  document.getElementById('cList').innerHTML = cList.map(function(x) { return '<div class="row"><div style="flex:1;min-width:0;"><div style="font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + x.count + 'x ' + x.name + '</div><div style="font-size:11px;color:#10b981;">$' + (x.price * x.count).toFixed(2) + '</div></div><button style="background:#282834;padding:4px 7px;font-size:11px;" onclick="folderToDeck(\'' + x.id + '\')">+Deck</button><button style="background:#282834;padding:4px 8px;" onclick="modCard(\'folders\',\'' + x.id + '\',-1)">-</button><button style="padding:4px 8px;" onclick="modCard(\'folders\',\'' + x.id + '\',1)">+</button></div>'; }).join('');
+  document.getElementById('cList').innerHTML = cList.map(function(x) { return '<div class="row"><div style="flex:1;min-width:0;cursor:pointer;" onclick="openViewer(\'folders\',\'' + x.id + '\')"><div style="font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + x.count + 'x ' + x.name + '</div><div style="font-size:11px;color:#10b981;">$' + (x.price * x.count).toFixed(2) + '</div></div><button style="background:#282834;padding:4px 7px;font-size:11px;" onclick="folderToDeck(\'' + x.id + '\')">+Deck</button><button style="background:#282834;padding:4px 8px;" onclick="modCard(\'folders\',\'' + x.id + '\',-1)">-</button><button style="padding:4px 8px;" onclick="modCard(\'folders\',\'' + x.id + '\',1)">+</button></div>'; }).join('');
   if (lastResults.length) renderSearch();
 }
 saveAndRender();
