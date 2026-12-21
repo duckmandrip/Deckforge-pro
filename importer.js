@@ -1,13 +1,11 @@
 function toggleImportBox(target) {
-  const id = target === 'deck' ? 'deckImportBox' : 'colImportBox';
+  const id = target === 'decks' ? 'deckImportBox' : 'colImportBox';
   const box = document.getElementById(id);
-  if (!box) return;
-  const hidden = box.style.display === 'none' || !box.style.display;
-  box.style.display = hidden ? 'block' : 'none';
+  if (box) box.classList.toggle('hide');
 }
 
 function setImpStatus(target, msg) {
-  const id = target === 'deck' ? 'deckImpStatus' : 'colImpStatus';
+  const id = target === 'decks' ? 'deckImpStatus' : 'colImpStatus';
   const el = document.getElementById(id);
   if (el) el.textContent = msg;
 }
@@ -58,19 +56,19 @@ function fallbackReader(file, resolve, reject) {
 async function handleCsvFile(inputEl, target) {
   const file = inputEl.files && inputEl.files.at(0);
   if (!file) return;
-  setImpStatus(target, 'Reading ' + file.name + '...');
+  setImpStatus(target, 'Reading ' + file.name + ' (' + file.size + ' bytes)...');
   try {
     let text = await readFileAsync(file);
     if (!text || !text.trim()) {
-      await new Promise(r => setTimeout(r, 400));
+      await new Promise(r => setTimeout(r, 450));
       text = await readFileAsync(file);
     }
     if (!text || !text.trim()) {
-      setImpStatus(target, 'Error: File came through empty (0 bytes). Save CSV locally to Downloads first.');
+      setImpStatus(target, 'Error: File read as 0 bytes from Drive/cloud. Download CSV to local Downloads folder first.');
       inputEl.value = '';
       return;
     }
-    const boxId = target === 'deck' ? 'deckImpTxt' : 'colImpTxt';
+    const boxId = target === 'decks' ? 'deckImpTxt' : 'colImpTxt';
     const box = document.getElementById(boxId);
     if (box) box.value = text;
     await processImportString(text, target);
@@ -103,25 +101,29 @@ function parseImportData(rawText, defaultTarget) {
       const bName = bNameIdx !== -1 ? (row.at(bNameIdx) || '') : '';
       const bType = bTypeIdx !== -1 ? (row.at(bTypeIdx) || '').toLowerCase() : '';
       if (!name && !scryId) continue;
-      const dest = bType.includes('deck') ? 'deck' : (bType.includes('binder') ? 'col' : defaultTarget);
+      const dest = bType.includes('deck') ? 'decks' : (bType.includes('binder') ? 'folders' : defaultTarget);
       items.push({ name, scryId, qty, bName, dest });
     }
     return items;
   }
 
+  let activeHeader = '';
   for (let i = 0; i < lines.length; i++) {
-    const m = lines.at(i).match(/^(\d+)x?\s+(.+)$/i);
-    const qty = m ? parseInt(m.at(1), 10) : 1;
-    let name = m ? m.at(2) : lines.at(i);
-    name = name.replace(/\s*\([A-Z0-9]+\)\s*\d*.*$/, '').trim();
-    if (name && !name.startsWith('//')) {
-      items.push({ name, scryId: '', qty, bName: '', dest: defaultTarget });
+    const ln = lines.at(i);
+    if (ln.startsWith('//')) {
+      activeHeader = ln.replace(/^\/\/\s*/, '').trim();
+      continue;
     }
+    const m = ln.match(/^(\d+)x?\s+(.+)$/i);
+    const qty = m ? parseInt(m.at(1), 10) : 1;
+    let name = m ? m.at(2) : ln;
+    name = name.replace(/\s*\([A-Z0-9]+\)\s*\d*.*$/, '').trim();
+    if (name) items.push({ name, scryId: '', qty, bName: activeHeader, dest: defaultTarget });
   }
   return items;
 }
 async function runBulkImport(target) {
-  const id = target === 'deck' ? 'deckImpTxt' : 'colImpTxt';
+  const id = target === 'decks' ? 'deckImpTxt' : 'colImpTxt';
   const el = document.getElementById(id);
   if (!el || !el.value.trim()) {
     setImpStatus(target, 'Paste text or choose a CSV file first.');
@@ -149,13 +151,13 @@ async function processImportString(rawText, target) {
     });
     const json = await res.json();
     const found = json.data || new Array();
-    slice.forEach((it, idx) => {
+    slice.forEach(it => {
       const card = found.find(f => (it.scryId && f.id === it.scryId) || f.name.toLowerCase().startsWith(it.name.toLowerCase().split(' // ').at(0)));
       if (!card) return;
       const obj = extractCardData(card);
       obj.count = it.qty;
-      const store = it.dest === 'deck' ? state.decks : state.folders;
-      const bucket = it.bName || (it.dest === 'deck' ? state.curDeck : state.curFolder);
+      const store = it.dest === 'decks' ? state.decks : state.folders;
+      const bucket = it.bName || (it.dest === 'decks' ? state.curDeck : state.curFolder);
       if (!store[bucket]) store[bucket] = new Array();
       const ex = store[bucket].find(x => x.name === obj.name);
       if (ex) ex.count += obj.count;
