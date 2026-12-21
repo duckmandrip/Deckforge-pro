@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DeckForge Pro</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 12px; }
+    .tabs, .row { display: flex; gap: 6px; margin-bottom: 10px; }
+    button, input, select, textarea { padding: 8px; border-radius: 6px; border: 1px solid #475569; background: #1e293b; color: #fff; font-size: 14px; }
+    button { background: #6366f1; border: none; font-weight: bold; cursor: pointer; }
+    .tab { flex: 1; background: #1e293b; color: #94a3b8; }
+    .tab.on { background: #6366f1; color: #fff; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .card { background: #1e293b; padding: 5px; border-radius: 6px; text-align: center; font-size: 11px; }
+    .card img { width: 100%; border-radius: 4px; }
+    .box { background: #1e293b; padding: 12px; border-radius: 10px; margin-bottom: 10px; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; margin-bottom: 10px; }
+    .stat { background: #0f172a; padding: 6px; border-radius: 6px; }
+    .item { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #334155; font-size: 13px; }
+    .hide { display: none; }
+  </style>
+</head>
+<body>
+  <div class="row" style="justify-content:space-between;align-items:center;">
+    <b>DeckForge Pro</b>
+    <select id="fmt" onchange="render()"><option value="commander">Commander (100)</option><option value="standard">60-Card</option></select>
+  </div>
+  <div class="tabs">
+    <button id="b1" class="tab on" onclick="tab(1)">Search</button>
+    <button id="b2" class="tab" onclick="tab(2)">Deck</button>
+    <button id="b3" class="tab" onclick="tab(3)">Collection</button>
+    <button id="b4" class="tab" onclick="tab(4)">ManaBox Import</button>
+  </div>
+
+  <div id="p1">
+    <form class="row" onsubmit="search(event)">
+      <input id="q" style="flex:1" placeholder="Search card name..." />
+      <button id="sbtn">Go</button>
+    </form>
+    <div id="res" class="grid"></div>
+  </div>
+
+  <div id="p2" class="box hide">
+    <div class="stats">
+      <div class="stat"><b id="dGrade">D (0)</b><br><small>Grade</small></div>
+      <div class="stat"><b id="dCnt">0/100</b><br><small>Cards</small></div>
+      <div class="stat"><b id="dVal" style="color:#4ade80">$0.00</b><br><small>Value</small></div>
+    </div>
+    <div id="dFaults" style="color:#fca5a5;font-size:12px;margin-bottom:10px;"></div>
+    <div id="dList"></div>
+  </div>
+
+  <div id="p3" class="box hide">
+    <div class="stats" style="grid-template-columns:1fr 1fr;">
+      <div class="stat"><b id="cCnt">0</b><br><small>Owned Cards</small></div>
+      <div class="stat"><b id="cVal" style="color:#4ade80">$0.00</b><br><small>Collection Total</small></div>
+    </div>
+    <div id="cList"></div>
+  </div>
+
+  <div id="p4" class="box hide">
+    <select id="impTarget" style="width:100%;margin-bottom:8px;"><option value="deck">Import to Deck</option><option value="col">Import to Collection</option></select>
+    <textarea id="impTxt" rows="7" style="width:100%;box-sizing:border-box;margin-bottom:8px;" placeholder="Paste ManaBox export here:&#10;1 Sol Ring&#10;4 Lightning Bolt"></textarea>
+    <button id="impBtn" style="width:100%;" onclick="importManaBox()">Import Cards</button>
+    <div id="impStatus" style="font-size:12px;color:#94a3b8;margin-top:6px;"></div>
+  </div>
+
+  <script>
+    let deck = JSON.parse(localStorage.getItem('df_d') || '[]'), col = JSON.parse(localStorage.getItem('df_c') || '[]'), found = [];
+    const save = () => { localStorage.setItem('df_d', JSON.stringify(deck)); localStorage.setItem('df_c', JSON.stringify(col)); };
+    const tab = n => [1,2,3,4].forEach(i => { document.getElementById('p'+i).className = i===n ? (i===1?'':'box') : 'hide'; document.getElementById('b'+i).className = i===n ? 'tab on' : 'tab'; });
+
+    async function search(e) {
+      e.preventDefault(); const q = document.getElementById('q').value.trim(); if (!q) return;
+      document.getElementById('sbtn').textContent = '...';
+      const r = await fetch('https://scryfall.com' + encodeURIComponent(q)).then(r => r.json()).catch(() => ({}));
+      found = (r.data || []).slice(0, 12); document.getElementById('sbtn').textContent = 'Go';
+      document.getElementById('res').innerHTML = found.map((c, i) => `<div class="card"><img src="${c.image_uris?.small || c.card_faces?.[0]?.image_uris?.small || ''}"/><div>${c.name}</div><div style="color:#4ade80">$${c.prices?.usd || '0.00'}</div><div class="row" style="margin-top:4px;"><button style="flex:1;padding:3px;background:#10b981" onclick="add('deck',${i})">+Deck</button><button style="flex:1;padding:3px" onclick="add('col',${i})">+Col</button></div></div>`).join('');
+    }
+
+    function addCardObj(target, card, count) {
+      const list = target === 'deck' ? deck : col, ex = list.find(x => x.card.id === card.id);
+      if (ex) ex.count += count; else list.push({ card, count });
+    }
+    const add = (t, i) => { addCardObj(t, found[i], 1); save(); render(); };
+    const del = (t, id) => { if (t==='deck') deck = deck.map(x => x.card.id===id ? {...x, count:x.count-1} : x).filter(x => x.count>0); else col = col.map(x => x.card.id===id ? {...x, count:x.count-1} : x).filter(x => x.count>0); save(); render(); };
+
+    async function importManaBox() {
+      const lines = document.getElementById('impTxt').value.split('\n').map(l => l.trim()).filter(Boolean);
+      const target = document.getElementById('impTarget').value, st = document.getElementById('impStatus');
+      if (!lines.length) return;
+      document.getElementById('impBtn').disabled = true;
+      for (let i = 0; i < lines.length; i++) {
+        st.textContent = `Importing ${i+1}/${lines.length}...`;
+        const m = lines[i].match(/^(\d+)x?\s+([^(]+)/i);
+        const count = m ? parseInt(m[1]) : 1, name = (m ? m[2] : lines[i]).trim();
+        const card = await fetch('https://scryfall.com' + encodeURIComponent(name)).then(r => r.json()).catch(() => null);
+        if (card && card.id) addCardObj(target, card, count);
+        await new Promise(r => setTimeout(r, 80));
+      }
+      save(); render(); document.getElementById('impBtn').disabled = false;
+      st.textContent = 'Import complete!'; document.getElementById('impTxt').value = '';
+    }
+
+    function render() {
+      const isCmd = document.getElementById('fmt').value === 'commander', max = isCmd ? 100 : 60;
+      let cnt = 0, val = 0, lands = 0, ramp = 0, draw = 0, rem = 0, cmc = 0, nonL = 0;
+      deck.forEach(({ card, count }) => {
+        cnt += count; val += parseFloat(card.prices?.usd || 0) * count;
+        const t = (card.type_line || '').toLowerCase(), o = (card.oracle_text || '').toLowerCase();
+        if (t.includes('land')) lands += count;
+        else { nonL += count; cmc += (card.cmc || 0) * count; if (o.includes('add {') || o.includes('basic land')) ramp += count; if (o.includes('draw a card') || o.includes('draw cards')) draw += count; if (o.includes('destroy target') || o.includes('exile target') || o.includes('counter target')) rem += count; }
+      });
+      let score = 100, faults = [];
+      if (cnt !== max) { faults.push(`Size: ${cnt}/${max} cards`); score -= Math.min(25, Math.abs(max - cnt) * 2); }
+      if (lands < (isCmd ? 35 : 22)) { faults.push(`Low lands (${lands})`); score -= 12; }
+      if (ramp < (isCmd ? 10 : 4)) { faults.push(`Low ramp (${ramp})`); score -= 8; }
+      if (draw < (isCmd ? 10 : 6)) { faults.push(`Low draw (${draw})`); score -= 8; }
+      if (rem < (isCmd ? 8 : 6)) { faults.push(`Low removal (${rem})`); score -= 7; }
+      if (nonL && (cmc / nonL) > (isCmd ? 3.5 : 2.8)) { faults.push(`High avg mana (${(cmc/nonL).toFixed(2)})`); score -= 10; }
+      score = Math.max(0, score);
+      document.getElementById('dGrade').textContent = `${score>=90?'S':score>=80?'A':score>=70?'B':score>=60?'C':'D'} (${score})`;
+      document.getElementById('dCnt').textContent = `${cnt}/${max}`; document.getElementById('dVal').textContent = `$${val.toFixed(2)}`;
+      document.getElementById('dFaults').innerHTML = faults.length ? faults.join(' • ') : '<span style="color:#4ade80">No faults!</span>';
+      document.getElementById('dList').innerHTML = deck.map(x => `<div class="item"><span>${x.count}x ${x.card.name} ($${(parseFloat(x.card.prices?.usd||0)*x.count).toFixed(2)})</span><button style="background:#ef4444;padding:2px 8px" onclick="del('deck','${x.card.id}')">-</button></div>`).join('');
+      document.getElementById('cCnt').textContent = col.reduce((s, x) => s + x.count, 0);
+      document.getElementById('cVal').textContent = `$${col.reduce((s, x) => s + parseFloat(x.card.prices?.usd || 0) * x.count, 0).toFixed(2)}`;
+      document.getElementById('cList').innerHTML = col.map(x => `<div class="item"><span>${x.count}x ${x.card.name} ($${(parseFloat(x.card.prices?.usd||0)*x.count).toFixed(2)})</span><button style="background:#ef4444;padding:2px 8px" onclick="del('col','${x.card.id}')">-</button></div>`).join('');
+    }
+    render();
+  </script>
+</body>
+</html>
