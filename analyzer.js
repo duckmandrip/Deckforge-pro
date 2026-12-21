@@ -206,21 +206,27 @@ function renderDeckStats() {
     const mt = getMainType(t);
     types[mt] = (types[mt] || 0) + n;
   });
-  const maxB = Math.max.apply(null, curve.concat(new Array(1)));
+    const maxB = Math.max.apply(null, curve.concat(new Array(1)));
   const avgNoLand = nonLands ? (mvSum / nonLands).toFixed(2) : '0.00';
-  const isEdh = Math.max(total, 80) === total, brInfo = calcBracket(list, avgNoLand, roles), saltInfo = calcSalt(list);
+  const isEdh = Math.max(total, 80) === total;
+  const brInfo = calcBracket(list, avgNoLand, roles), saltInfo = calcSalt(list);
   const cmdCard = list.find(function(x) { return x.id === state.commanders[state.curDeck]; });
   const synInfo = calcCommanderSynergy(list, cmdCard);
   let score = 50 + Math.round(synInfo.pct * 0.15);
   if (lands === Math.max(lands, isEdh ? 35 : 22) && lands === Math.min(lands, isEdh ? 39 : 26)) score += 10;
   if (roles.Ramp === Math.max(roles.Ramp, isEdh ? 10 : 4)) score += 9;
   if (roles.Draw === Math.max(roles.Draw, isEdh ? 10 : 6)) score += 9;
-  if ((roles.Removal + roles.Wipe + roles.Counter) === Math.max(roles.Removal + roles.Wipe + roles.Counter, isEdh ? 10 : 6)) score += 7;
+  const intTot = roles.Removal + roles.Wipe + roles.Counter;
+  if (intTot === Math.max(intTot, isEdh ? 10 : 6)) score += 7;
   score = Math.min(100, score);
   const syncBanner = needsSync ? '<div style="background:#282834;padding:8px;border-radius:8px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:6px;"><span style="font-size:11px;color:#fca5a5;">Sync rules text once for Ramp/Draw/Salt scan:</span><button type="button" style="padding:5px 9px;font-size:11px;background:#8b5cf6;" onclick="hydrateDeckOracle()">Sync Rules</button></div>' : '';
   const bars = curve.map(function(v, i) {
     const h = Math.round((v / maxB) * 54), lbl = i === 7 ? '7+' : String(i);
-    return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;"><div style="font-size:10px;color:#d4d4d8;">' + v + '</div><div style="width:100%;height:56px;display:flex;align-items:flex-end;background:#1c1c24;border-radius:4px;padding:2px;"><div style="width:100%;height:' + h + 'px;background:#8b5cf6;border-radius:3px;"></div></div><div style="font-size:10px;color:#9ca3af;">' + lbl + '</div></div>';
+    return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;">'
+      + '<div style="font-size:10px;color:#d4d4d8;">' + v + '</div>'
+      + '<div style="width:100%;height:56px;display:flex;align-items:flex-end;background:#1c1c24;border-radius:4px;padding:2px;">'
+      + '<div style="width:100%;height:' + h + 'px;background:#8b5cf6;border-radius:3px;"></div></div>'
+      + '<div style="font-size:10px;color:#9ca3af;">' + lbl + '</div></div>';
   }).join('');
   const rTargets = { Ramp: isEdh ? 10 : 4, Draw: isEdh ? 10 : 6, Removal: isEdh ? 7 : 4, Wipe: isEdh ? 3 : 2, Counter: isEdh ? 4 : 4, Protection: 4, Recursion: 3, Tutor: 2 };
   const roleGraph = Object.keys(roles).map(function(k) {
@@ -249,14 +255,26 @@ function renderDeckStats() {
     return '<div style="font-size:11px;line-height:1.45;color:#e4e4e7;background:#1c1c24;padding:7px 9px;border-radius:6px;margin-bottom:5px;">' + n + '</div>';
   }).join('');
   const brColors = { 1: '#9ca3af', 2: '#10b981', 3: '#3b82f6', 4: '#f59e0b', 5: '#ec4899' };
-  const hdr = '<div style="display:flex;justify-content:space-between;align-items:center;background:#1c1c24;padding:8px 10px;border-radius:8px;margin-bottom:6px;gap:4px;"><div style="cursor:pointer;" onclick="toggleRoleDetail(\'__BR__\')"><div style="font-size:9px;color:#a78bfa;font-weight:bold;">BRACKET ' + (openRoleTag === '__BR__' ? '▾' : '▸') + '</div><div style="font-size:13px;font-weight:bold;color:' + brColors[brInfo.br] + ';">' + brInfo.label + '</div></div><div style="text-align:center;cursor:pointer;" onclick="toggleRoleDetail(\'__SALT__\')"><div style="font-size:9px;color:#a78bfa;font-weight:bold;">SALT ' + (openRoleTag === '__SALT__' ? '▾' : '▸') + '</div><div style="font-size:13px;font-weight:bold;color:' + saltInfo.color + ';">' + saltInfo.label + ' (' + saltInfo.pts + ')</div></div><div style="text-align:right;cursor:pointer;" onclick="toggleRoleDetail(\'__CUT__\')"><div style="font-size:9px;color:#a78bfa;font-weight:bold;">SYNERGY ' + (openRoleTag === '__CUT__' ? '▾' : '▸') + '</div><div style="font-size:13px;font-weight:bold;color:#10b981;">' + synInfo.pct + '% • ' + score + '/100</div></div></div>';
+  const hdr = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">'
+    + '<div style="background:#1c1c24;padding:8px;border-radius:8px;cursor:pointer;" onclick="toggleRoleDetail(\'__BR__\')">'
+    + '<div style="font-size:9px;color:#a78bfa;font-weight:bold;">BRACKET ' + (openRoleTag === '__BR__' ? '▾' : '▸') + '</div>'
+    + '<div style="font-size:13px;font-weight:bold;color:' + brColors[brInfo.br] + ';">' + brInfo.label + '</div></div>'
+    + '<div style="background:#1c1c24;padding:8px;border-radius:8px;cursor:pointer;" onclick="toggleRoleDetail(\'__SALT__\')">'
+    + '<div style="font-size:9px;color:#a78bfa;font-weight:bold;">SALT SCORE ' + (openRoleTag === '__SALT__' ? '▾' : '▸') + '</div>'
+    + '<div style="font-size:13px;font-weight:bold;color:' + saltInfo.color + ';">' + saltInfo.label + ' (' + saltInfo.pts + ' pts)</div></div>'
+    + '<div style="background:#1c1c24;padding:8px;border-radius:8px;cursor:pointer;" onclick="toggleRoleDetail(\'__CUT__\')">'
+    + '<div style="font-size:9px;color:#a78bfa;font-weight:bold;">SYNERGY / SCORE ' + (openRoleTag === '__CUT__' ? '▾' : '▸') + '</div>'
+    + '<div style="font-size:13px;font-weight:bold;color:#10b981;">' + synInfo.pct + '% • ' + score + '/100</div></div>'
+    + '<div style="background:#1c1c24;padding:8px;border-radius:8px;">'
+    + '<div style="font-size:9px;color:#a78bfa;font-weight:bold;">CURVE &amp; LANDS</div>'
+    + '<div style="font-size:13px;font-weight:bold;color:#fff;">' + avgNoLand + ' MV • ' + lands + '/' + total + '</div></div></div>';
   let topDetail = '';
   if (openRoleTag === '__BR__') topDetail = '<div style="font-size:11px;color:#d4d4d8;background:#1c1c24;padding:7px 9px;border-radius:6px;margin-bottom:8px;"><b>Game Changers:</b> ' + (brInfo.details.gcHits.length ? brInfo.details.gcHits.join(' • ') : 'None') + '<br/><b>Fast Mana / Free Spells:</b> ' + (brInfo.details.fastHits.concat(brInfo.details.freeHits).join(' • ') || 'None') + '</div>';
   else if (openRoleTag === '__SALT__') topDetail = '<div style="font-size:11px;color:#d4d4d8;background:#1c1c24;padding:7px 9px;border-radius:6px;margin-bottom:8px;"><b>Salt Triggers (' + saltInfo.hits.length + '):</b> ' + (saltInfo.hits.length ? saltInfo.hits.join(' • ') : 'None — very low salt!') + '</div>';
   else if (openRoleTag === '__CUT__') topDetail = '<div style="font-size:11px;color:#d4d4d8;background:#1c1c24;padding:7px 9px;border-radius:6px;margin-bottom:8px;"><b>Low-Synergy Cut Candidates (' + synInfo.cuts.length + '):</b> ' + (synInfo.cuts.length ? synInfo.cuts.join(' • ') : 'None — every card supports your theme or a core role!') + '</div>';
   const sec = function(title, body) { return '<div style="font-size:10px;color:#a78bfa;font-weight:bold;margin-bottom:4px;">' + title + '</div>' + body; };
   box.innerHTML = syncBanner + hdr + topDetail
-    + sec('MANA CURVE (NON-LAND • AVG ' + avgNoLand + ' MV)', '<div style="display:flex;gap:4px;margin-bottom:10px;">' + bars + '</div>')
+    + sec('MANA CURVE (NON-LAND)', '<div style="display:flex;gap:4px;margin-bottom:10px;">' + bars + '</div>')
     + sec('DECK ROLES (TAP BAR TO INSPECT CARDS)', '<div style="margin-bottom:10px;">' + roleGraph + '</div>')
     + (pipGraph ? sec('COLORED PIPS VS. MANA SOURCES', '<div style="margin-bottom:10px;">' + pipGraph + '</div>') : '')
     + sec('CARD TYPE BREAKDOWN', '<div style="margin-bottom:10px;">' + typeGraph + '</div>')
