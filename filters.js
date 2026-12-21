@@ -34,6 +34,7 @@ function buildFilteredQuery(rawText) {
 function getOwnedCount(name) {
   const t = (name || '').toLowerCase(); let n = 0;
   Object.values(state.folders || {}).forEach(l => l.forEach(c => { if ((c.name || '').toLowerCase() === t) n += c.count; }));
+  Object.values(state.decks || {}).forEach(l => l.forEach(c => { if ((c.name || '').toLowerCase() === t) n += c.count; }));
   return n;
 }
 function applyOwnershipFilter(cards) {
