@@ -1,24 +1,43 @@
-let selColors = new Array(), exactIdMode = true;
-function toggleFilterBox() { const b = document.getElementById('filterBox'); if (b) b.classList.toggle('hide'); }
-function toggleAdvFilter() { const b = document.getElementById('advFilterBox'); if (b) b.classList.toggle('hide'); }
+let selColors = new Array(), exactIdMode = true, selSubs = new Array(), selTrigs = new Array();
+const SUB_LIST = ['Elf', 'Goblin', 'Zombie', 'Vampire', 'Wizard', 'Dragon', 'Angel', 'Merfolk', 'Human', 'Spirit', 'Equipment', 'Aura'];
+const TRIG_LIST = [
+  ['ETB', 'o:"enters"'], ['Dies / LTB', '(o:"dies" or o:"leaves the battlefield")'],
+  ['On Cast', 'o:"whenever you cast"'], ['Combat Hit', 'o:"deals combat damage"'],
+  ['Upkeep / End', '(o:"beginning of your upkeep" or o:"beginning of your end step")'],
+  ['Sacrifice', 'o:"sacrifice"'], ['Graveyard', 'o:"from your graveyard"'],
+  ['+1/+1 Counter', 'o:"+1/+1 counter"'], ['Card Draw', 'o:"whenever you draw"'],
+  ['Lifegain', 'o:"whenever you gain life"'], ['Tokens', '(o:"create" o:"token")'], ['Untap', 'o:"untap"']
+];
+function toggleFilterBox() { const b = document.getElementById('filterBox'); if (b) b.classList.toggle('hide'); initAdvChips(); }
+function toggleAdvFilter() { const b = document.getElementById('advFilterBox'); if (b) b.classList.toggle('hide'); initAdvChips(); }
 function toggleIdMode() {
   exactIdMode = !exactIdMode;
   const btn = document.getElementById('idModeBtn');
-  if (btn) btn.textContent = exactIdMode ? 'Exact Color (>=' + ')' : 'Commander ID (<' + '=)';
+  if (btn) btn.textContent = exactIdMode ? 'Exact Color (=)' : 'Commander ID (<' + '=)';
 }
-function toggleColor(c, btn) {
-  const idx = selColors.indexOf(c);
-  if (idx === -1) { selColors.push(c); btn.classList.add('on'); } else { selColors.splice(idx, 1); btn.classList.remove('on'); }
+function toggleChipArr(arr, val, btn) {
+  const idx = arr.indexOf(val);
+  if (idx === -1) { arr.push(val); btn.classList.add('on'); } else { arr.splice(idx, 1); btn.classList.remove('on'); }
+}
+function toggleColor(c, btn) { toggleChipArr(selColors, c, btn); }
+function initAdvChips() {
+  const sBox = document.getElementById('subChips'), tBox = document.getElementById('trigChips');
+  if (sBox && !sBox.innerHTML) sBox.innerHTML = SUB_LIST.map(function(s) {
+    return '<button type="button" class="mchip" onclick="toggleChipArr(selSubs,\'' + s + '\',this)">' + s + '</button>';
+  }).join('');
+  if (tBox && !tBox.innerHTML) tBox.innerHTML = TRIG_LIST.map(function(t, i) {
+    return '<button type="button" class="mchip" onclick="toggleChipArr(selTrigs,' + i + ',this)">' + t.at(0) + '</button>';
+  }).join('');
 }
 function resetFilters() {
-  selColors = new Array();
-  document.querySelectorAll('.cchip').forEach(function(b) { b.classList.remove('on'); });
-  ['fType', 'fCmc', 'fFormat', 'fRarity', 'fPrice', 'fOwned', 'fSort', 'fCombo', 'fKw', 'fSub', 'fOracle'].forEach(function(id) { const el = document.getElementById(id); if (el) el.value = ''; });
+  selColors = new Array(); selSubs = new Array(); selTrigs = new Array();
+  document.querySelectorAll('.cchip,.mchip').forEach(function(b) { b.classList.remove('on'); });
+  ['fType', 'fCmc', 'fFormat', 'fRarity', 'fPrice', 'fOwned', 'fSort', 'fCombo', 'fKw'].forEach(function(id) { const el = document.getElementById(id); if (el) el.value = ''; });
 }
 function buildFilteredQuery(rawText) {
   const p = new Array(), val = function(id) { return (document.getElementById(id) || {}).value || ''; };
   if (rawText) p.push(rawText);
-  if (selColors.length) p.push((exactIdMode ? 'id>' + '=' : 'id<' + '=') + selColors.join(''));
+  if (selColors.length) p.push((exactIdMode ? 'id=' : 'id<' + '=') + selColors.join(''));
   if (val('fType')) p.push('t:' + val('fType'));
   if (val('fCmc')) p.push(val('fCmc') === '6+' ? 'mv>' + '=6' : 'mv=' + val('fCmc'));
   if (val('fFormat')) p.push('f:' + val('fFormat'));
@@ -26,17 +45,18 @@ function buildFilteredQuery(rawText) {
   if (val('fPrice')) p.push('usd<' + '=' + val('fPrice'));
   if (val('fCombo')) p.push(val('fCombo'));
   if (val('fKw')) p.push('kw:' + val('fKw'));
-  if (val('fSub').trim()) p.push('t:' + val('fSub').trim());
-  if (val('fOracle').trim()) p.push('o:"' + val('fOracle').trim() + '"');
+  if (selSubs.length) p.push('(' + selSubs.map(function(s) { return 't:' + s.toLowerCase(); }).join(' or ') + ')');
+  selTrigs.forEach(function(idx) { if (TRIG_LIST.at(idx)) p.push(TRIG_LIST.at(idx).at(1)); });
   if (val('fSort')) p.push(val('fSort'));
   return p.join(' ').trim();
 }
+function normCardName(name) { return (name || '').toLowerCase().split(' // ').at(0).trim(); }
 function getOwnedCount(name) {
-  const t = (name || '').toLowerCase(); let n = 0;
-  Object.values(state.folders || {}).forEach(function(l) { l.forEach(function(c) { if ((c.name || '').toLowerCase() === t) n += c.count; }); });
+  const t = normCardName(name); let n = 0;
+  Object.values(state.folders || {}).forEach(function(l) { l.forEach(function(c) { if (normCardName(c.name) === t) n += c.count; }); });
   Object.keys(state.decks || {}).forEach(function(k) {
     if ((state.deckModes || {})[k] === 'conceptual') return;
-    state.decks[k].forEach(function(c) { if ((c.name || '').toLowerCase() === t) n += c.count; });
+    state.decks[k].forEach(function(c) { if (normCardName(c.name) === t) n += c.count; });
   });
   return n;
 }
