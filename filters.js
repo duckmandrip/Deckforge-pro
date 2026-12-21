@@ -34,7 +34,10 @@ function buildFilteredQuery(rawText) {
 function getOwnedCount(name) {
   const t = (name || '').toLowerCase(); let n = 0;
   Object.values(state.folders || {}).forEach(function(l) { l.forEach(function(c) { if ((c.name || '').toLowerCase() === t) n += c.count; }); });
-  Object.values(state.decks || {}).forEach(function(l) { l.forEach(function(c) { if ((c.name || '').toLowerCase() === t) n += c.count; }); });
+  Object.keys(state.decks || {}).forEach(function(k) {
+    if ((state.deckModes || {})[k] === 'conceptual') return;
+    state.decks[k].forEach(function(c) { if ((c.name || '').toLowerCase() === t) n += c.count; });
+  });
   return n;
 }
 function applyOwnershipFilter(cards) {
