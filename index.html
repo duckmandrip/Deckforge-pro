@@ -1,142 +1,99 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>DeckForge Pro V20</title>
-  <style>
-    *{box-sizing:border-box}body{font-family:system-ui,sans-serif;background:#121216;color:#f4f4f6;margin:0;padding:12px 12px 76px}
-    body.tv-mode{font-size:17px;max-width:1180px;margin:0 auto}body.tv-mode button,body.tv-mode select,body.tv-mode input{font-size:15px;padding:11px 14px}
-    .bar{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
-    input,select,textarea{flex:1;background:#1c1c24;color:#fff;border:1px solid #2e2e3a;border-radius:10px;padding:9px;font-size:13px;min-width:0;font-family:inherit}
-    button{background:#8b5cf6;color:#fff;border:none;border-radius:10px;padding:9px 11px;font-weight:bold;cursor:pointer}
-    .fbox{background:#121216;border:1px solid #2e2e3a;border-radius:12px;padding:10px;margin-bottom:10px}
-    .adv-box{border-top:1px solid #2e2e3a;padding-top:8px;margin-top:8px}
-    .cchips,.mchips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
-    .cchip{flex:1;background:#121216;border:1px solid #2e2e3a;color:#9ca3af;padding:7px 0;border-radius:8px;font-size:12px}
-    .mchip{background:#121216;border:1px solid #2e2e3a;color:#9ca3af;padding:5px 9px;border-radius:7px;font-size:11px;font-weight:bold}
-    .cchip.on,.mchip.on{background:#8b5cf6;border-color:#a78bfa;color:#fff}
-    .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}body.tv-mode .grid{grid-template-columns:repeat(5,1fr)}
-    .card{position:relative;background:#1c1c24;border-radius:10px;padding:6px;border:1px solid #282834;text-align:center}
-    .card img{width:100%;border-radius:6px;display:block;min-height:110px;background:#121216}
-    .own-tag{position:absolute;top:10px;right:10px;background:rgba(16,185,129,.92);color:#fff;font-size:9px;font-weight:bold;padding:2px 5px;border-radius:4px}
-    .shr-tag{position:absolute;top:10px;left:10px;background:rgba(59,130,246,.92);color:#fff;font-size:9px;font-weight:bold;padding:2px 5px;border-radius:4px}
-    .name{font-size:11px;font-weight:bold;margin:4px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .price{font-size:11px;color:#10b981;font-weight:bold}.btns{display:flex;gap:4px;margin-top:6px}.btns button{flex:1;padding:5px 0;font-size:11px;border-radius:6px}
-    .panel{background:#1c1c24;border-radius:12px;padding:12px;border:1px solid #282834}
-    .cmd-banner{position:relative;border-radius:10px;overflow:hidden;margin-bottom:8px;border:2px solid #f59e0b;height:92px;display:flex;align-items:flex-end}
-    .cmd-banner img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.45}
-    .cmd-info{position:relative;z-index:1;padding:8px 10px;background:linear-gradient(transparent,rgba(18,18,22,.95));width:100%}
-    .grp-hdr{font-size:11px;font-weight:bold;color:#a78bfa;text-transform:uppercase;background:#121216;padding:5px 8px;border-radius:6px;margin:8px 0 4px}
-    .row{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #282834;font-size:13px;gap:6px}
-    .sub-pill{background:#121216;padding:8px;border-radius:8px;margin-bottom:8px;font-size:12px;color:#9ca3af}
-    .nav{position:fixed;bottom:0;left:0;right:0;background:#18181f;border-top:1px solid #282834;display:flex;padding:6px;z-index:20}
-    .nav button{flex:1;background:transparent;color:#71717a;font-size:12px;padding:8px 0;border-radius:8px}
-    .nav button.on{color:#a78bfa;background:rgba(139,92,246,.15)}.hide{display:none!important}
-    @keyframes aShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
-    @keyframes aPop{0%{transform:scale(1)}50%{transform:scale(1.16)}100%{transform:scale(1)}}
-    .anim-shake{animation:aShake .35s ease}.anim-pop{animation:aPop .3s ease}.tapped-card{opacity:.62;transform:rotate(6deg)}
-  </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>DeckForge Pro</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;}
+body{background:#121216;color:#f4f4f5;padding-bottom:68px;overflow-x:hidden;}
+body.tv-mode{font-size:18px;max-width:1100px;margin:0 auto;}
+header{background:#1c1c24;padding:10px 12px;border-bottom:1px solid #2e2e3a;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:40;}
+.bar{display:flex;gap:6px;margin-bottom:8px;align-items:center;}
+input,select,textarea{background:#282834;border:1px solid #3f3f4e;color:#fff;padding:8px 10px;border-radius:9px;font-size:13px;flex:1;min-width:0;}
+button{background:#8b5cf6;color:#fff;border:none;padding:8px 11px;border-radius:9px;font-weight:700;font-size:12px;cursor:pointer;}
+.hide{display:none !important;}
+.pane{padding:10px;}
+.fbox,.sub-pill{background:#1c1c24;border:1px solid #2e2e3a;border-radius:10px;padding:8px;margin-bottom:8px;font-size:12px;}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:8px;}
+.card{background:#1c1c24;border:1px solid #2e2e3a;border-radius:10px;padding:6px;position:relative;text-align:center;}
+.card img{width:100%;border-radius:7px;display:block;}
+.card .name{font-size:11px;font-weight:700;margin:4px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.card .price{font-size:11px;color:#10b981;font-weight:700;margin-bottom:4px;}
+.card .btns{display:flex;gap:4px;} .card .btns button{flex:1;padding:5px;font-size:11px;}
+.own-tag,.shr-tag{position:absolute;top:8px;left:8px;background:#10b981;color:#121216;font-size:9px;font-weight:800;padding:2px 5px;border-radius:5px;}
+.shr-tag{left:auto;right:8px;background:#3b82f6;color:#fff;}
+.cchip,.mchip{background:#282834;border:1px solid #3f3f4e;padding:5px 8px;font-size:11px;}
+.cchip.on,.mchip.on{background:#8b5cf6;border-color:#a78bfa;}
+.row{display:flex;align-items:center;gap:6px;background:#1c1c24;border:1px solid #2e2e3a;padding:7px 9px;border-radius:9px;margin-bottom:5px;font-size:13px;}
+.grp-hdr{font-size:11px;font-weight:800;color:#a78bfa;margin:8px 0 4px;text-transform:uppercase;}
+.cmd-banner{display:flex;gap:10px;align-items:center;background:#1c1c24;border:2px solid #f59e0b;border-radius:10px;padding:6px;margin-bottom:8px;}
+.cmd-banner img{width:54px;height:54px;object-fit:cover;border-radius:7px;}
+nav{position:fixed;bottom:0;left:0;right:0;background:#1c1c24;border-top:1px solid #2e2e3a;display:flex;z-index:40;}
+nav button{flex:1;background:transparent;border-radius:0;padding:12px 4px;color:#9ca3af;font-size:12px;}
+nav button.on{color:#a78bfa;border-top:2px solid #8b5cf6;}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.84);z-index:100;display:flex;align-items:center;justify-content:center;padding:10px;overflow-y:auto;}
+.mbox{background:#181820;border:1px solid #2e2e3a;border-radius:14px;padding:12px;width:100%;max-width:540px;max-height:94vh;overflow-y:auto;}
+#cardModal{z-index:9999 !important;}
+</style>
 </head>
 <body>
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-    <h3 style="margin:0;">DeckForge <span style="color:#8b5cf6">V20</span> <span id="padBadge" style="font-size:10px;color:#3b82f6;"></span></h3>
-    <div style="display:flex;gap:5px;">
-      <button type="button" style="background:#282834;font-size:11px;padding:5px 8px;" onclick="toggleProfileBox()">👤 Profile</button>
-      <button type="button" id="tvBtn" style="background:#282834;font-size:11px;padding:5px 8px;" onclick="toggleTvMode()">📺 TV</button>
+<header>
+  <b style="color:#a78bfa;font-size:15px;">⚒️ DeckForge Pro</b>
+  <div style="display:flex;gap:5px;align-items:center;">
+    <span id="padBadge" style="font-size:10px;color:#10b981;"></span>
+    <button type="button" style="background:#f59e0b;color:#121216;padding:5px 9px;" onclick="openArena()">⚔️ Arena</button>
+    <button type="button" style="background:#282834;padding:5px 8px;" onclick="toggleTvMode()">📺</button>
+    <button type="button" style="background:#282834;padding:5px 8px;" onclick="toggleProfileBox()">👤</button>
+  </div>
+</header>
+<div id="profileBox" class="fbox hide" style="margin:8px 10px 0;"></div>
+<div id="tab1" class="pane">
+  <form class="bar" onsubmit="doSearch(event)">
+    <input id="q" placeholder="Search Scryfall (e.g. Sol Ring, t:dragon)..." />
+    <button type="submit">Go</button>
+    <button type="button" style="background:#282834;" onclick="toggleFilterBox()">⚙️</button>
+  </form>
+  <div id="filterBox" class="fbox hide">
+    <div class="bar"><button type="button" class="cchip" onclick="toggleColor('W',this)">W</button><button type="button" class="cchip" onclick="toggleColor('U',this)">U</button><button type="button" class="cchip" onclick="toggleColor('B',this)">B</button><button type="button" class="cchip" onclick="toggleColor('R',this)">R</button><button type="button" class="cchip" onclick="toggleColor('G',this)">G</button><button type="button" id="idModeBtn" style="background:#282834;font-size:10px;" onclick="toggleIdMode()">Exact Color (=)</button></div>
+    <div class="bar"><select id="fType"><option value="">Any Type</option><option value="creature">Creature</option><option value="instant">Instant</option><option value="sorcery">Sorcery</option><option value="artifact">Artifact</option><option value="enchantment">Enchantment</option><option value="planeswalker">Planeswalker</option><option value="land">Land</option></select><select id="fCmc"><option value="">Any MV</option><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6+">6+</option></select></div>
+    <div class="bar"><select id="fFormat"><option value="">Any Format</option><option value="commander">Commander</option><option value="brawl">Brawl</option><option value="standard">Standard</option><option value="modern">Modern</option></select><select id="fOwned"><option value="">All Cards</option><option value="owned">Owned Only</option><option value="shared">Shared Only</option><option value="unowned">Unowned</option></select><button type="button" style="background:#282834;" onclick="toggleAdvFilter()">More ▾</button></div>
+    <div id="advFilterBox" class="hide">
+      <div class="bar"><select id="fRarity"><option value="">Any Rarity</option><option value="common">Common</option><option value="uncommon">Uncommon</option><option value="rare">Rare</option><option value="mythic">Mythic</option></select><input id="fPrice" type="number" step="0.5" placeholder="Max USD $" /><select id="fSort"><option value="">Sort: Name</option><option value="order:usd">Price</option><option value="order:cmc">Mana Value</option><option value="order:edhrec">EDHREC</option></select></div>
+      <div id="subChips" class="bar" style="flex-wrap:wrap;"></div><div id="trigChips" class="bar" style="flex-wrap:wrap;"></div>
+      <div class="bar" style="margin-bottom:0;"><input id="fKw" placeholder="Keyword (flying, haste)..." /><button type="button" style="background:#ef4444;" onclick="resetFilters()">Reset</button></div>
     </div>
   </div>
-  <div id="profileBox" class="fbox hide" style="background:#1c1c24;"></div>
-  <div id="tab1">
-    <form class="bar" onsubmit="doSearch(event)">
-      <input id="q" placeholder="Card name or blank for filters..." />
-      <button type="button" style="background:#282834;" onclick="toggleFilterBox()">Filters</button>
-      <button id="sbtn">Go</button>
-    </form>
-    <div id="filterBox" class="fbox hide" style="background:#1c1c24;">
-      <div class="bar">
-        <div class="cchips" style="flex:1;margin-bottom:0;">
-          <button type="button" class="cchip" onclick="toggleColor('w',this)">W</button><button type="button" class="cchip" onclick="toggleColor('u',this)">U</button><button type="button" class="cchip" onclick="toggleColor('b',this)">B</button><button type="button" class="cchip" onclick="toggleColor('r',this)">R</button><button type="button" class="cchip" onclick="toggleColor('g',this)">G</button><button type="button" class="cchip" onclick="toggleColor('c',this)">C</button>
-        </div>
-        <button type="button" id="idModeBtn" style="background:#282834;font-size:11px;" onclick="toggleIdMode()">Exact Color (=)</button>
-      </div>
-      <div class="bar">
-        <select id="fType"><option value="">Type: Any</option><option value="creature">Creature</option><option value="instant">Instant</option><option value="sorcery">Sorcery</option><option value="artifact">Artifact</option><option value="enchantment">Enchantment</option><option value="planeswalker">Planeswalker</option><option value="land">Land</option></select>
-        <select id="fCmc"><option value="">Mana: Any</option><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6+">6+</option></select>
-        <select id="fFormat"><option value="">Format: Any</option><option value="commander">Commander</option><option value="standard">Standard</option><option value="modern">Modern</option><option value="pioneer">Pioneer</option><option value="pauper">Pauper</option></select>
-      </div>
-      <div class="bar">
-        <select id="fRarity"><option value="">Rarity: Any</option><option value="common">Common</option><option value="uncommon">Uncommon</option><option value="rare">Rare</option><option value="mythic">Mythic</option></select>
-        <select id="fPrice"><option value="">Price: Any</option><option value="1">&lt;$1</option><option value="5">&lt;$5</option><option value="10">&lt;$10</option><option value="25">&lt;$25</option></select>
-        <select id="fOwned"><option value="">Owned: All</option><option value="owned">Owned</option><option value="shared">Shared</option><option value="unowned">Unowned</option></select>
-      </div>
-      <div class="bar" style="margin-bottom:0;">
-        <select id="fSort"><option value="">Sort: Best</option><option value="order:edhrec">EDHREC</option><option value="order:usd dir:asc">Price Low</option><option value="order:usd dir:desc">Price High</option><option value="order:cmc dir:asc">Mana Low</option></select>
-        <button type="button" style="background:#282834;color:#a78bfa;font-size:11px;" onclick="toggleAdvFilter()">+ Subtypes &amp; Triggers</button>
-        <button type="button" style="background:#ef4444;" onclick="resetFilters()">Clear</button>
-      </div>
-      <div id="advFilterBox" class="adv-box hide">
-        <div class="bar">
-          <select id="fCombo"><option value="">Combo Role: Any</option><option value='o:"sacrifice a" -o:"{t}"'>Free Sac Outlet</option><option value='(o:"untap target" or o:"untap all")'>Untap Engine</option><option value='(o:"add {" or o:"twice that much mana")'>Mana Ramp</option><option value='o:"spells you cast cost" o:"less"'>Cost Reducer</option><option value='o:"search your library"'>Tutor</option><option value='o:"exile" o:"return" o:"battlefield"'>Blink</option><option value='o:"from your graveyard"'>Recursion</option><option value='(o:"create" o:"token" or o:"twice that many tokens")'>Tokens</option></select>
-          <select id="fKw"><option value="">Keyword: Any</option><option value="flying">Flying</option><option value="haste">Haste</option><option value="lifelink">Lifelink</option><option value="deathtouch">Deathtouch</option><option value="trample">Trample</option><option value="vigilance">Vigilance</option><option value="hexproof">Hexproof</option><option value="indestructible">Indestructible</option><option value="flash">Flash</option><option value="landfall">Landfall</option></select>
-        </div>
-        <div style="font-size:10px;color:#a78bfa;font-weight:bold;margin-bottom:4px;">SUBTYPES (TAP TO MULTI-SELECT)</div>
-        <div id="subChips" class="mchips"></div>
-        <div style="font-size:10px;color:#a78bfa;font-weight:bold;margin-bottom:4px;">TRIGGERS &amp; SYNERGY (TAP TO STACK)</div>
-        <div id="trigChips" class="mchips" style="margin-bottom:0;"></div>
-      </div>
-    </div>
-    <div id="status" style="font-size:12px;color:#fca5a5;margin-bottom:8px;"></div>
-    <div id="results" class="grid"></div>
-  </div>
-  <div id="tab2" class="hide">
-    <div class="panel">
-      <div class="bar">
-        <select id="deckSel" onchange="switchItem('decks',this.value)"></select>
-        <button type="button" id="deckModeBtn" style="background:#10b981;color:#121216;font-size:11px;" onclick="toggleDeckMode()">Built</button>
-        <button type="button" style="background:#ef4444;padding:9px 10px;" onclick="delContainer('decks')">Del</button>
-      </div>
-      <div class="bar">
-        <button type="button" style="background:#f59e0b;color:#121216;font-size:11px;flex:1;" onclick="openArena()">⚔️ Arena</button>
-        <button type="button" style="background:#282834;color:#a78bfa;font-size:11px;flex:1;" onclick="toggleStatsBox()">📊 Stats</button>
-        <button type="button" style="background:#282834;font-size:11px;flex:1;" onclick="toggleDeckTools()">🎨 Tools</button>
-        <button type="button" style="background:#282834;font-size:11px;flex:1;" onclick="toggleImportBox('decks')">📥 Import</button>
-      </div>
-      <div id="deckToolsBox" class="fbox hide"></div>
-      <div id="deckStatsBox" class="fbox hide"></div>
-      <div class="bar"><input id="newDeckName" placeholder="New deck name..." /><button type="button" style="background:#10b981;" onclick="addContainer('decks','newDeckName')">+ Deck</button></div>
-      <div id="deckImportBox" class="fbox hide">
-        <input id="deckFileIn" type="file" style="width:100%;margin-bottom:6px;padding:6px;" />
-        <textarea id="deckImpTxt" rows="3" style="width:100%;margin-bottom:6px;" placeholder="Paste decklist or ManaBox CSV..."></textarea>
-        <div class="bar" style="margin-bottom:0;"><button type="button" style="background:#10b981;flex:1;" onclick="runBulkImport('decks')">Import</button><button type="button" style="background:#282834;" onclick="exportDeckText()">Copy Text</button></div>
-        <div id="deckImpStatus" style="font-size:12px;color:#a78bfa;margin-top:6px;"></div>
-      </div>
-      <div id="cmdShowcase" class="hide"></div>
-      <div id="deckXpBar" class="sub-pill"></div>
-      <div class="bar" style="align-items:center;">
-        <div style="flex:1;font-weight:bold;font-size:12px;">Deck: <span id="dCount">0</span> • <span id="dTotal" style="color:#10b981">$0.00</span> <span id="legalityBadge"></span></div>
-        <select id="deckGroup" style="flex:0 0 125px;padding:6px;font-size:11px;" onchange="saveAndRender()">
-          <option value="type">Group: Type</option><option value="cmc">Group: MV</option><option value="color">Group: Color</option><option value="price">Sort: Price</option>
-        </select>
-      </div>
-      <div id="dList"></div>
-    </div>
-  </div>
-  <div id="tab3" class="hide">
-    <div class="panel">
-      <div class="bar">
-        <button type="button" id="colTabMine" style="flex:1;background:#8b5cf6;font-size:12px;" onclick="setColScope('mine')">📦 My Collection</button>
-        <button type="button" id="colTabShared" style="flex:1;background:#282834;font-size:12px;" onclick="setColScope('shared')">🤝 Shared With Me</button>
-      </div>
-      <div id="colMainPane"></div>
-    </div>
-  </div>
-  <style>#cardModal,#arenaModal{position:fixed;inset:0;background:rgba(10,10,14,.95);z-index:75;overflow-y:auto;padding:12px}#arenaModal{z-index:60}</style>
-  <div id="cardModal" class="hide" onclick="closeViewer(event)"><div id="viewerBody" style="max-width:360px;margin:0 auto;text-align:center;"></div></div>
-  <div id="arenaModal" class="hide"><div id="arenaBody" style="max-width:720px;margin:0 auto;"></div></div>
-  <nav class="nav">
-    <button id="n1" class="on" onclick="showTab(1)">Search</button><button id="n2" onclick="showTab(2)">Decks</button><button id="n3" onclick="showTab(3)">Collection</button>
-  </nav>
-  <script src="filters.js?v=20"></script><script src="importer.js?v=45"></script><script src="viewer.js?v=5"></script><script src="analyzer.js?v=16"></script><script src="arena_xp.js?v=5"></script><script src="arena_ai.js?v=5"></script><script src="arena.js?v=5"></script><script src="arena_ui.js?v=12"></script><script src="core.js?v=25"></script>
+  <div id="status" style="font-size:11px;color:#9ca3af;margin-bottom:6px;"></div>
+  <div id="results" class="grid"></div>
+</div>
+<div id="tab2" class="pane hide">
+  <div class="bar"><select id="deckSel" onchange="switchItem('decks',this.value)"></select><button id="deckModeBtn" type="button" onclick="toggleDeckMode()">Built</button><button type="button" style="background:#ef4444;" onclick="delContainer('decks')">Del</button></div>
+  <div class="bar"><input id="newDeckName" placeholder="New deck name..." /><button type="button" style="background:#10b981;color:#121216;" onclick="addContainer('decks','newDeckName')">+ Deck</button></div>
+  <div class="bar"><select id="deckGroup" onchange="saveAndRender()"><option value="type">Group: Type</option><option value="cmc">Group: MV</option><option value="color">Group: Color</option><option value="price">Sort: Price</option></select><button type="button" style="background:#282834;" onclick="toggleStatsBox()">📊 Stats</button><button type="button" style="background:#282834;" onclick="toggleImportBox('decks')">Import</button><button type="button" style="background:#282834;" onclick="exportDeckText()">Copy</button><button type="button" style="background:#282834;" onclick="toggleDeckTools()">🎨</button></div>
+  <div id="deckImportBox" class="fbox hide"><input id="deckFileIn" type="file" style="width:100%;margin-bottom:6px;" onchange="handleCsvFile(this,'decks')" /><textarea id="deckImpTxt" rows="3" style="width:100%;margin-bottom:6px;" placeholder="Paste decklist..."></textarea><button type="button" style="width:100%;background:#10b981;color:#121216;" onclick="runBulkImport('decks')">Import Decklist</button><div id="deckImpStatus" style="font-size:11px;color:#10b981;margin-top:4px;"></div></div>
+  <div id="deckToolsBox" class="fbox hide"></div>
+  <div id="deckStatsBox" class="fbox hide"></div>
+  <div class="sub-pill"><div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>Cards: <b id="dCount">0</b> • <b id="dTotal" style="color:#10b981;">$0.00</b></span><span id="legalityBadge"></span></div><div id="deckXpBar"></div></div>
+  <div id="cmdShowcase" class="hide"></div>
+  <div id="dList"></div>
+</div>
+<div id="tab3" class="pane hide">
+  <div class="bar"><button id="colTabMine" type="button" style="flex:1;" onclick="setColScope('mine')">My Binders</button><button id="colTabShared" type="button" style="flex:1;" onclick="setColScope('shared')">Friend Shared</button></div>
+  <div id="colToast" style="font-size:11px;color:#10b981;margin-bottom:4px;"></div>
+  <div id="colMainPane"></div>
+</div>
+<nav><button id="n1" class="on" onclick="showTab(1)">🔍 Search</button><button id="n2" onclick="showTab(2)">🃏 Decks</button><button id="n3" onclick="showTab(3)">📦 Collection</button></nav>
+<div id="cardModal" class="modal hide" onclick="closeViewer(event)"><div id="viewerBody" class="mbox" style="text-align:center;"></div></div>
+<div id="arenaModal" class="modal hide"><div id="arenaBody" class="mbox"></div></div>
+<script src="core.js?v=21"></script>
+<script src="filters.js?v=21"></script>
+<script src="importer.js?v=21"></script>
+<script src="viewer.js?v=21"></script>
+<script src="analyzer.js?v=21"></script>
+<script src="arena_xp.js?v=21"></script>
+<script src="arena.js?v=21"></script>
+<script src="arena_ai.js?v=21"></script>
+<script src="arena_ui.js?v=21"></script>
 </body>
 </html>
