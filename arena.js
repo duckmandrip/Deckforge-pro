@@ -3,7 +3,9 @@ let arena = {
   xpAwarded: false, winReason: 'life', opts: {}, players: new Array(),
   log: new Array(), targetSeat: 1, stack: new Array(), scryCards: new Array(),
   holdPriority: false, aiPaused: false, viewSeat: -1, combat: null, selAtkUid: '',
-  pendingTarget: null, pwMenu: null, coachOn: true, atkUids: new Array()
+  pendingTarget: null, pwMenu: null, choicePrompt: null, tutorPrompt: null,
+  gyViewSeat: -1, discardMode: false, allBoards: false, showSaves: false,
+  coachOn: true, atkUids: new Array()
 };
 function getFmtRules() {
   const f = (arena.opts && arena.opts.fmt) || 'cmd';
@@ -172,6 +174,68 @@ function activateBattlefieldCard(pIdx, bfIdx) {
   else if (/gain \d+ life/.test(effStr)) p.life += 3;
   arenaLog('⚡ ' + p.name + ' activates ' + c.name + '.'); runStateBasedActions(); return '';
 }
+function detectCardChoices(pIdx, c) {
+  const o = (c.oracle || '').toLowerCase();
+  if (/choose a color/.test(o)) return { title: 'Choose a Color for ' + c.name, kind: 'color', opts: ['White (W)', 'Blue (U)', 'Black (B)', 'Red (R)', 'Green (G)'] };
+  if (/choose a creature type/.test(o)) {
+    const p = arena.players.at(pIdx), tribes = new Set(['Soldier', 'Elf', 'Goblin', 'Zombie', 'Vampire', 'Wizard', 'Dragon', 'Angel', 'Spirit']);
+    if (p) p.lib.concat(p.hand, p.bf).forEach(function(x) { const m = (x.type || '').split('—').at(1); if (m) m.trim().split(/\s+/).forEach(function(t) { if (t) tribes.add(t); }); });
+    return { title: 'Choose a Creature Type for ' + c.name, kind: 'tribe', opts: Array.from(tribes).slice(0, 12) };
+  }
+  if (/choose odd or even/.test(o)) return { title: 'Choose Odd or Even for ' + c.name, kind: 'parity', opts: ['Odd', 'Even'] };
+  const modM = String(c.oracle || '').match(/choose (one|two)\s*[—-]\s*([\s\S]+)/i);
+  if (modM) { const list = modM.at(2).split(/\n|•/).map(function(s) { return s.replace(/^[•\-\s]+/, '').trim(); }).filter(Boolean); if (list.length > 1) return { title: c.name + ' — Choose ' + modM.at(1), kind: 'mode', opts: list }; }
+  return null;
+}
+function promptEtbChoice(pIdx, c) {
+  const info = detectCardChoices(pIdx, c); if (!info) return;
+  const p = arena.players.at(pIdx);
+  if (!p || !p.isHuman) { c.chosenVal = info.opts.at(0); arenaLog('🎯 ' + p.name + ' chooses "' + c.chosenVal + '" for ' + c.name + '.'); return; }
+  arena.choicePrompt = { pIdx: pIdx, card: c, title: info.title, kind: info.kind, opts: info.opts };
+  if (typeof renderChoiceModal === 'function') renderChoiceModal();
+}
+function detectTutorSearch(c) {
+  const o = (c.oracle || '').toLowerCase(); if (!/search your library/.test(o)) return null;
+  let filter = 'any', dest = 'hand', tapped = /onto the battlefield tapped/.test(o);
+  if (/basic land/.test(o)) filter = 'basic';
+  else if (/land card/.test(o)) filter = 'land';
+  else if (/creature card/.test(o)) filter = 'creature';
+  else if (/artifact or enchantment/.test(o)) filter = 'art_ench';
+  else if (/artifact card/.test(o)) filter = 'artifact';
+  else if (/enchantment card/.test(o)) filter = 'enchantment';
+  else if (/instant or sorcery/.test(o)) filter = 'inst_sorc';
+  if (/onto the battlefield/.test(o)) dest = 'bf'; else if (/on top of your library/.test(o)) dest = 'top';
+  return { card: c, filter: filter, dest: dest, tapped: tapped };
+}
+function matchesTutorFilter(c, filter) {
+  const t = (c.type || '').toLowerCase();
+  if (filter === 'basic') return t.includes('basic') && t.includes('land');
+  if (filter === 'land') return t.includes('land');
+  if (filter === 'creature') return t.includes('creature');
+  if (filter === 'artifact') return t.includes('artifact');
+  if (filter === 'enchantment') return t.includes('enchantment');
+  if (filter === 'art_ench') return t.includes('artifact') || t.includes('enchantment');
+  if (filter === 'inst_sorc') return t.includes('instant') || t.includes('sorcery');
+  return true;
+}
+function triggerLibrarySearch(pIdx, c) {
+  const spec = detectTutorSearch(c); if (!spec) return false;
+  const p = arena.players.at(pIdx); if (!p || !p.lib.length) return true;
+  if (!p.isHuman) {
+    const idx = p.lib.findIndex(function(x) { return matchesTutorFilter(x, spec.filter); });
+    if (idx !== -1) {
+      const found = p.lib.splice(idx, 1).at(0); found.tapped = spec.tapped;
+      if (spec.dest === 'bf') { p.bf.push(found); if (found.isLand) fireTriggers(pIdx, 'landfall', found); }
+      else if (spec.dest === 'top') { p.lib = shuffleArr(p.lib); p.lib.push(found); return true; }
+      else p.hand.push(found);
+      arenaLog('🔍 ' + p.name + ' tutors ' + found.name + ' (' + spec.dest + ').');
+    }
+    p.lib = shuffleArr(p.lib); return true;
+  }
+  arena.tutorPrompt = { pIdx: pIdx, spec: spec, q: '' };
+  if (typeof renderTutorModal === 'function') renderTutorModal();
+  return true;
+}
 async function hydrateAiArt() {
   const names = new Set();
   arena.players.forEach(function(p) { if (p.cmd && !p.cmd.img) names.add(p.cmd.name); p.lib.concat(p.hand, p.bf).forEach(function(c) { if (!c.img && !c.art && !c.name.startsWith('Basic Land (')) names.add(c.name); }); });
@@ -237,7 +301,7 @@ function resolveArenaSpell(pIdx, spell, targetInfo) {
   arenaLog('🪄 ' + p.name + ' resolves ' + spell.name + '.');
   if (/counter target/.test(o)) { if (arena.stack.length) { const cnt = arena.stack.pop(); arenaLog('🚫 ' + spell.name + ' countered ' + cnt.spell.name + '!'); arena.players.at(cnt.pIdx).gy.push(cnt.spell); } p.gy.push(spell); return; }
   if (/scry 1|scry 2/.test(o) && p.isHuman && p.lib.length) arena.scryCards = p.lib.splice(-Math.min(2, p.lib.length));
-  if (/search your library for.*basic land|put a land card.*onto the battlefield/.test(o)) { const lIdx = p.lib.findIndex(function(c) { return c.isLand; }); if (lIdx !== -1) { const rLand = p.lib.splice(lIdx, 1).at(0); p.bf.push(rLand); arenaLog('🌱 Ramped ' + rLand.name + '.'); fireTriggers(pIdx, 'landfall', rLand); } }
+  triggerLibrarySearch(pIdx, spell);
   if (/create two 1\/1/.test(o)) { createArenaToken(pIdx, 'Soldier', 1, 1, ''); createArenaToken(pIdx, 'Soldier', 1, 1, ''); } else if (/create a 1\/1/.test(o)) createArenaToken(pIdx, 'Soldier', 1, 1, '');
   if (/(destroy|exile) target creature/.test(o)) {
     const isExile = /exile/.test(o);
@@ -253,7 +317,7 @@ function resolveArenaSpell(pIdx, spell, targetInfo) {
     else { const opp = targetInfo && targetInfo.seatIdx !== undefined ? targetInfo.seatIdx : arena.players.findIndex(function(pl, i) { return i !== pIdx && !pl.dead && !isTeammate(pIdx, i); }); if (opp !== -1) dealPlayerDamage(opp, 3, spell.name); }
   }
   if (spell.isAura && targetInfo && targetInfo.uid) spell.attachedTo = targetInfo.uid;
-  if (spell.isPerm) { p.bf.push(spell); fireTriggers(pIdx, 'etb', spell); } else p.gy.push(spell);
+  if (spell.isPerm) { p.bf.push(spell); promptEtbChoice(pIdx, spell); fireTriggers(pIdx, 'etb', spell); } else { promptEtbChoice(pIdx, spell); p.gy.push(spell); }
   runStateBasedActions();
 }
 function sendToGy(pIdx, c) {
@@ -289,3 +353,21 @@ function resolveCombat(aIdx, dIdx, atks, bMap, pwTargetUid) {
   if (unblocked) { dealPlayerDamage(dIdx, unblocked, atkP.name + ' combat'); fireTriggers(aIdx, 'combat_dmg', atks.at(0)); }
   runStateBasedActions();
 }
+const ARENA_SAVES_KEY = 'df_arena_slots_v1';
+function getArenaSaveSlots() { try { return JSON.parse(localStorage.getItem(ARENA_SAVES_KEY) || '[null,null,null]'); } catch (e) { return [null, null, null]; } }
+function saveArenaToSlot(slotIdx) {
+  if (!arena || !arena.active) return;
+  const slots = getArenaSaveSlots(), snap = JSON.parse(JSON.stringify(arena));
+  snap.aiPaused = false; snap.combat = null; snap.pendingTarget = null; snap.pwMenu = null; snap.choicePrompt = null; snap.tutorPrompt = null;
+  const me = snap.players.find(function(p) { return p.isHuman; }) || snap.players.at(0);
+  slots[slotIdx] = { savedAt: new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }), summary: (snap.opts.fmt || 'cmd').toUpperCase() + ' • T' + snap.turn + ' • ' + (me ? me.name + ' (' + me.life + '❤️)' : ''), data: snap };
+  try { localStorage.setItem(ARENA_SAVES_KEY, JSON.stringify(slots)); alert('💾 Saved to Slot ' + (slotIdx + 1) + '!'); } catch (e) { alert('Save failed.'); }
+  if (typeof renderArenaBoard === 'function') renderArenaBoard();
+}
+function loadArenaFromSlot(slotIdx) {
+  const entry = getArenaSaveSlots().at(slotIdx); if (!entry || !entry.data) return;
+  arena = entry.data; arena.active = true; arenaLog('▶️ Resumed Slot ' + (slotIdx + 1) + ' (' + entry.savedAt + ').');
+  if (typeof hydrateAiArt === 'function') hydrateAiArt();
+  if (typeof renderArenaBoard === 'function') renderArenaBoard();
+}
+function deleteArenaSlot(slotIdx) { const slots = getArenaSaveSlots(); slots[slotIdx] = null; localStorage.setItem(ARENA_SAVES_KEY, JSON.stringify(slots)); if (typeof renderArenaLobby === 'function') renderArenaLobby(); }
