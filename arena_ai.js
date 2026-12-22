@@ -37,6 +37,7 @@ function getDeckPlateInfo(cards, cmdCard, fallbackColors) {
   const ci = ['W', 'U', 'B', 'R', 'G'].filter(function(k) { return ciSet.has(k); }).join('') || 'C';
   return { bracket: 'B' + brObj.br, brFull: brObj.label, ci: ci, avgMv: avg };
 }
+
 function buildPodDeck(sourceKey, fmtMode) {
   const f = fmtMode || (arena.opts && arena.opts.fmt) || 'cmd';
   const targetSize = (f === 'brawl' || f === 'ffa') ? 60 : 100, useCmd = f !== 'ffa';
@@ -86,6 +87,7 @@ async function waitAiStep(ms, stackBanner) {
   }
   arena.pendingStack = null; arena.aiPaused = false; renderArenaBoard();
 }
+
 async function runAiTurn(pIdx) {
   const p = arena.players.at(pIdx); if (!p || p.dead || p.isHuman) return;
   const lvl = p.aiLevel || 'tuned'; arena.phase = 'Main 1'; p.manaPool = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 };
